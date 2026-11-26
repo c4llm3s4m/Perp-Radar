@@ -128,8 +128,8 @@ fun OrderFlowRegimeCard(
                 title = "CARD 7 WYCKOFF DIAGNOSTICS",
                 lines = listOf(
                     "TF Scaling Config : AbsMax: ${state.debugState.absMax} | VacMin: ${state.debugState.vacMin} | Trig: ${state.debugState.trigger}% | Scale: ${state.debugState.scaleFactor}",
-                    "Trig Delta Margin : ${String.format(java.util.Locale.US, "%+.2f%%", deltaMargin)} vs ${state.debugState.trigger}% trigger",
-                    "AbsMax Price Margin: ${String.format(java.util.Locale.US, "%+.2f%%", priceMargin)} vs ${state.debugState.absMax}% absMax",
+                    "Delta Trig        : ${state.debugState.trigger}% | Current: ${String.format(java.util.Locale.US, "%.2f%%", kotlin.math.abs(state.deltaPct))} | Distance: ${String.format(java.util.Locale.US, "%+.2f%%", deltaMargin)}",
+                    "AbsMax Gate       : ${state.debugState.absMax}% | Current: ${String.format(java.util.Locale.US, "%.2f%%", kotlin.math.abs(state.priceDeltaPct))} | Distance: ${String.format(java.util.Locale.US, "%+.2f%%", priceMargin)}",
                     "Effort vs 20-Avg  : EffortRatio: ${String.format(java.util.Locale.US, "%.2fx", state.debugState.effortRatio)} | Avg20Vol: ${FormatUtils.formatVol(state.debugState.avg20Vol)}",
                     "Flow Efficiency   : ${String.format(java.util.Locale.US, "%.4f", state.debugState.flowEfficiency)} [${state.flowEfficiencyLabel}]",
                     "Dir Efficiency    : ${String.format(java.util.Locale.US, "%+.4f", state.debugState.directionalEfficiency)} [${state.directionalEfficiencyBias}]",

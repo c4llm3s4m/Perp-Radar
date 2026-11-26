@@ -61,6 +61,73 @@ fun FlowConsensusCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
+            // Market State Summary Block
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color.White.copy(alpha = 0.05f), shape = RoundedCornerShape(6.dp))
+                    .padding(10.dp)
+            ) {
+                Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "MARKET STATE: ${state.marketState.headline}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = when (state.marketState.trend) {
+                                "Bullish" -> GreenPositive
+                                "Bearish" -> CoralNegative
+                                else -> GoldNeutral
+                            }
+                        )
+                        Box(
+                            modifier = Modifier
+                                .background(
+                                    when (state.marketState.riskLevel) {
+                                        "EXTREME" -> CoralNegative.copy(alpha = 0.2f)
+                                        "HIGH" -> CoralNegative.copy(alpha = 0.15f)
+                                        "ELEVATED" -> GoldNeutral.copy(alpha = 0.2f)
+                                        else -> GrayText.copy(alpha = 0.2f)
+                                    },
+                                    shape = RoundedCornerShape(4.dp)
+                                )
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "RISK: ${state.marketState.riskLevel}",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = when (state.marketState.riskLevel) {
+                                    "EXTREME" -> CoralNegative
+                                    "HIGH" -> CoralNegative
+                                    "ELEVATED" -> GoldNeutral
+                                    else -> GrayText
+                                }
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Trend: ${state.marketState.trend} • Flow: ${state.marketState.participation} • Inventory: ${state.marketState.inventory} • Leverage: ${state.marketState.crowding}",
+                        fontSize = 10.sp,
+                        color = GrayText
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Tactical Focus: ${state.marketState.expectedBehavior}",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.LightGray
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
             // Main Synthesis Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -144,17 +211,13 @@ fun FlowConsensusCard(
             }
 
             // Expandable Debug Drawer
-            val confMarginStr = when {
-                state.confidencePct < 45 -> "${state.confidencePct - 45} pts vs 45 MEDIUM"
-                state.confidencePct in 45..74 -> "${state.confidencePct - 75} pts vs 75 HIGH"
-                else -> "+${state.confidencePct - 75} pts vs 75 HIGH"
-            }
             DebugDrawer(
                 isExpanded = isDebugExpanded,
                 title = "CARD 8 CONSENSUS SCORE DIAGNOSTICS",
                 lines = listOf(
                     "Score Breakdown   : SMPE: ${state.debugState.smpeScore}/30 | OI: ${state.debugState.oiScore}/25 | OF: ${state.debugState.ofScore}/20 | MOM: ${state.debugState.momentumScore}/15 | PERS: ${state.debugState.persistenceScore}/10",
-                    "Confidence Margin : $confMarginStr tier",
+                    "High Conf Tier: 75 | Current Score: ${state.confidencePct} | Distance: ${String.format(java.util.Locale.US, "%+d", state.confidencePct - 75)}",
+                    "Med Conf Tier : 45 | Current Score: ${state.confidencePct} | Distance: ${String.format(java.util.Locale.US, "%+d", state.confidencePct - 45)}",
                     "SMPE Override     : ${state.debugState.isSmpeOverride}",
                     "Consensus History : Size: ${state.debugState.memoryHistorySize} events",
                     "Last Consensus    : ${state.lastConsensusText}"

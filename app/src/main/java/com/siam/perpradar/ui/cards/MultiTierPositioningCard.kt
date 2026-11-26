@@ -52,22 +52,29 @@ fun MultiTierPositioningCard(
             Spacer(modifier = Modifier.height(8.dp))
 
             // Smart Money Sentiment Chip
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .background(
-                        FormatUtils.parseColor(state.smartMoneySentimentColor).copy(alpha = 0.2f),
-                        shape = RoundedCornerShape(4.dp)
+            Column {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .background(
+                            FormatUtils.parseColor(state.smartMoneySentimentColor).copy(alpha = 0.2f),
+                            shape = RoundedCornerShape(4.dp)
+                        )
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text("Smart Money Sentiment: ", fontSize = 11.sp, color = Color.White)
+                    Text(
+                        text = state.smartMoneySentiment,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = FormatUtils.parseColor(state.smartMoneySentimentColor)
                     )
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-            ) {
-                Text("Smart Money Sentiment: ", fontSize = 11.sp, color = Color.White)
-                Text(
-                    text = state.smartMoneySentiment,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                    color = FormatUtils.parseColor(state.smartMoneySentimentColor)
-                )
+                }
+
+                if (state.consistencyNote.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(state.consistencyNote, fontSize = 10.sp, color = Color.LightGray)
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))

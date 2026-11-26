@@ -8,7 +8,8 @@ data class Card1MultiTierState(
     val whaleAccountRatio: Double = 1.0,
     val whaleAccountClassification: String = "NEUTRAL",
     val whalePositionRatio: Double = 1.0,
-    val whalePositionClassification: String = "NEUTRAL"
+    val whalePositionClassification: String = "NEUTRAL",
+    val consistencyNote: String = ""
 )
 
 data class Card2PositioningRatioState(
@@ -78,6 +79,10 @@ data class Card6OiFlowRegimeState(
     val windowPriceDeltaPct: Double = 0.0,
     val oiDeltaContracts: Double = 0.0,
     val oiDeltaPercent: Double = 0.0,
+    val leverageEnvironment: String = "NORMAL",
+    val leverageScore: Int = 25,
+    val oiPercentile50: Double = 50.0,
+    val leverageColorHex: String = "#9CA3AF",
     val debugState: Card6DebugState = Card6DebugState()
 )
 
@@ -126,6 +131,16 @@ data class Card8DebugState(
     val memoryHistorySize: Int = 0
 )
 
+data class MarketStateSummary(
+    val headline: String = "BALANCED AUCTION",
+    val trend: String = "Rangebound",
+    val participation: String = "Steady",
+    val inventory: String = "Steady",
+    val crowding: String = "Balanced",
+    val riskLevel: String = "MODERATE",
+    val expectedBehavior: String = "Order flow and positioning indicators are in neutral alignment."
+)
+
 data class Card8FlowConsensusState(
     val consensusState: String = "NEUTRAL",
     val consensusColorHex: String = "#9CA3AF",
@@ -141,6 +156,7 @@ data class Card8FlowConsensusState(
     val narrative: String = "Order flow and positioning indicators are in neutral alignment.",
     val lastConsensusText: String = "NONE",
     val consensusHistoryLog: List<String> = emptyList(),
+    val marketState: MarketStateSummary = MarketStateSummary(),
     val debugState: Card8DebugState = Card8DebugState()
 )
 

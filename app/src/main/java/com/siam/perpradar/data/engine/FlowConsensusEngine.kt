@@ -29,7 +29,7 @@ object FlowConsensusEngine {
         val ofRegime = ofState.activeRegime
         val oiRegime = oiState.activeRegime
 
-        val (intentKey, intentHex, intentDesc) = when {
+        val (initIntentKey, initIntentHex, initIntentDesc) = when {
             (ofRegime == "THIN-ASK DRIFT" || ofRegime == "EXPANSIVE BUYING") && oiRegime == "SHORT COVERING" ->
                 Triple("SHORT SQUEEZE", "#22C55E", "Shorts covering into low overhead resistance")
             (ofRegime == "THIN-BID DROP" || ofRegime == "EXPANSIVE SELLING") && oiRegime == "LONG LIQUIDATIONS" ->
@@ -44,6 +44,18 @@ object FlowConsensusEngine {
                 Triple("INITIATIVE SHORTING", "#FF5252", "New shorts driving directional expansion")
             else ->
                 Triple("NEUTRAL AUCTION", "#9CA3AF", "Balanced order flow without institutional commitment")
+        }
+
+        val (intentKey, intentHex, intentDesc) = if (initIntentKey == "NEUTRAL AUCTION" || oiRegime == "NEUTRAL") {
+            when {
+                ofRegime in listOf("EXPANSIVE BUYING", "THIN-ASK DRIFT") && ofState.deltaPct >= 3.0 ->
+                    Triple("INITIATIVE BUYING (UNCONFIRMED)", "#66BB6A", "Directional taker buying expanding price without OI confirmation")
+                ofRegime in listOf("EXPANSIVE SELLING", "THIN-BID DROP") && ofState.deltaPct <= -3.0 ->
+                    Triple("INITIATIVE SHORTING (UNCONFIRMED)", "#EF5350", "Directional taker selling pressing price without OI confirmation")
+                else -> Triple(initIntentKey, initIntentHex, initIntentDesc)
+            }
+        } else {
+            Triple(initIntentKey, initIntentHex, initIntentDesc)
         }
 
         // 3. Consensus Synthesis
@@ -70,10 +82,10 @@ object FlowConsensusEngine {
 
         // 4. Mechanics Bias Mapping
         val mechanicsBias = when {
-            intentKey in listOf("SHORT SQUEEZE", "BEAR TRAP FORMING", "INITIATIVE BUYING") ||
+            intentKey in listOf("SHORT SQUEEZE", "BEAR TRAP FORMING", "INITIATIVE BUYING", "INITIATIVE BUYING (UNCONFIRMED)") ||
                     consensus in listOf("STRONG BULLISH CONTINUATION", "SHORT SQUEEZE", "CAPITULATION REVERSAL", "SHORT TRAP", "BULLISH ABSORPTION TRAP", "ACCUMULATION", "SMART MONEY DOMINANCE") ||
                     flowBuying -> "BULLISH"
-            intentKey in listOf("LONG LIQUIDATION", "BULL TRAP FORMING", "INITIATIVE SHORTING") ||
+            intentKey in listOf("LONG LIQUIDATION", "BULL TRAP FORMING", "INITIATIVE SHORTING", "INITIATIVE SHORTING (UNCONFIRMED)") ||
                     consensus in listOf("STRONG BEARISH CONTINUATION", "LONG LIQUIDATION CASCADE", "LONG TRAP", "BEARISH DISTRIBUTION WALL", "DISTRIBUTION") ||
                     flowSelling -> "BEARISH"
             else -> "NEUTRAL"
@@ -132,7 +144,78 @@ object FlowConsensusEngine {
             else -> "MEDIUM"
         }
 
-        val narrative = "System synthesis indicates $consensus with $mechanicsBias mechanics bias ($totalConfidence% $confidenceLabel confidence)."
+        var narrative = "System synthesis indicates $consensus with $mechanicsBias mechanics bias ($totalConfidence% $confidenceLabel confidence)."
+        if (invVsFlowLabel == "BUYING INTO DISTRIBUTION" && mechanicsBias == "BULLISH") {
+            narrative += " Bullish execution strength, but declining institutional inventory reduces conviction."
+        } else if (invVsFlowLabel in listOf("SELLING INTO ACCUMULATION", "PROFIT TAKING INSIDE BULLISH CAMPAIGN") && mechanicsBias == "BEARISH") {
+            narrative += " Bearish execution pressure, but rising institutional inventory reduces conviction."
+        }
+
+        // Market State Summary Layer
+        val headline = when {
+            ofState.deltaPct >= 3.0 && smpeState.regimeLabel == "DISTRIBUTION" -> "DISTRIBUTIVE BREAKOUT"
+            mechanicsBias == "BULLISH" && oiState.leverageEnvironment in listOf("CROWDED", "MANIA") -> "CROWDED BULLISH TREND"
+            mechanicsBias == "BEARISH" && oiState.leverageEnvironment in listOf("CROWDED", "MANIA") -> "CROWDED BEARISH TREND"
+            smpeState.regimeLabel == "ACCUMULATION" && (ofRegime in listOf("EXPANSIVE BUYING", "THIN-ASK DRIFT") || ofState.deltaPct >= 3.0) -> "ACCUMULATION BREAKOUT"
+            smpeState.regimeLabel == "ACCUMULATION" -> "INSTITUTIONAL ACCUMULATION RANGE"
+            oiState.leverageEnvironment in listOf("ELEVATED", "CROWDED", "MANIA") && ofRegime == "BALANCED FLOW" -> "SQUEEZE-PRONE CONSOLIDATION"
+            totalConfidence >= 75 -> if (mechanicsBias == "BULLISH") "HIGH-CONVICTION BULLISH EXPANSION" else if (mechanicsBias == "BEARISH") "HIGH-CONVICTION BEARISH EXPANSION" else "BALANCED AUCTION"
+            else -> "LOW-CONVICTION AUCTION"
+        }
+
+        val trend = if (mechanicsBias == "BULLISH") "Bullish" else if (mechanicsBias == "BEARISH") "Bearish" else "Rangebound"
+
+        val participation = when {
+            ofState.momentumLabel.contains("EXHAUSTING") -> "Exhausting"
+            ofState.momentumLabel.contains("STRENGTHENING") || ofState.debugState.effortRatio >= 1.3 -> "Expanding"
+            ofState.momentumLabel.contains("WEAKENING") -> "Weakening"
+            else -> "Steady"
+        }
+
+        val inventory = when {
+            smpeState.regimeLabel == "ACCUMULATION" || smpeState.longCapitalDeltaPct >= 0.20 -> "Accumulating"
+            smpeState.regimeLabel in listOf("DISTRIBUTION", "ABANDONMENT") || smpeState.longCapitalDeltaPct <= -0.20 -> "Distributing"
+            abs(smpeState.longCapitalDeltaPct) < 0.10 -> "Steady"
+            smpeState.longCapitalDeltaPct < 0 -> "Weakening"
+            else -> "Steady"
+        }
+
+        val crowding = when (oiState.leverageEnvironment) {
+            "MANIA" -> "Mania"
+            "CROWDED" -> "Crowded"
+            "ELEVATED" -> "Elevated"
+            "LOW" -> "Mild"
+            else -> "Balanced"
+        }
+
+        val riskLevel = when {
+            oiState.leverageEnvironment in listOf("MANIA", "CROWDED") || tradeConviction == "LOW" -> "EXTREME"
+            oiState.leverageEnvironment == "ELEVATED" -> "HIGH"
+            totalConfidence < 45 -> "ELEVATED"
+            else -> "MODERATE"
+        }
+
+        val expectedBehavior = when {
+            headline == "DISTRIBUTIVE BREAKOUT" -> "Upward price push facing overhead institutional supply"
+            headline == "CROWDED BULLISH TREND" -> "Volatile continuation with elevated long-squeeze risk"
+            headline == "CROWDED BEARISH TREND" -> "Volatile continuation with elevated short-squeeze risk"
+            headline == "ACCUMULATION BREAKOUT" -> "Institutional accumulation driving upward price expansion"
+            headline == "INSTITUTIONAL ACCUMULATION RANGE" -> "Stealth long capital positioning within rangebound auction"
+            headline == "SQUEEZE-PRONE CONSOLIDATION" -> "Tight range consolidation with elevated leverage buildup"
+            mechanicsBias == "BULLISH" -> "Constructive order flow favoring long expansion"
+            mechanicsBias == "BEARISH" -> "Heavy selling pressure favoring downward continuation"
+            else -> "Balanced order flow and positioning without clear directional edge"
+        }
+
+        val marketState = MarketStateSummary(
+            headline = headline,
+            trend = trend,
+            participation = participation,
+            inventory = inventory,
+            crowding = crowding,
+            riskLevel = riskLevel,
+            expectedBehavior = expectedBehavior
+        )
 
         // Record non-neutral consensus transitions to memory history list
         if (consensus != "NEUTRAL") {
@@ -177,6 +260,7 @@ object FlowConsensusEngine {
             narrative = narrative,
             lastConsensusText = lastConsensusText,
             consensusHistoryLog = historyLogs,
+            marketState = marketState,
             debugState = debugState
         )
     }

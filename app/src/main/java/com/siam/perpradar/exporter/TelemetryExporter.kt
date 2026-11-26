@@ -54,6 +54,9 @@ object TelemetryExporter {
         sb.appendLine("  Price Change %        : ${String.format(Locale.US, "%+.2f%%", latestCandle.priceChangePct)}")
         sb.appendLine()
         sb.appendLine("3. FLOW CONSENSUS & INTENT ENGINE")
+        sb.appendLine("  Market State Headline : ${card8.marketState.headline}")
+        sb.appendLine("  Market State Profile  : Trend: ${card8.marketState.trend} | Flow: ${card8.marketState.participation} | Inventory: ${card8.marketState.inventory} | Leverage: ${card8.marketState.crowding} | Risk: ${card8.marketState.riskLevel}")
+        sb.appendLine("  Tactical Focus        : ${card8.marketState.expectedBehavior}")
         sb.appendLine("  Consensus State       : ${card8.consensusState}")
         sb.appendLine("  Confidence Score      : ${card8.confidencePct}% (${card8.confidenceLabel})")
         sb.appendLine("  Mechanics Bias        : ${card8.mechanicsBias}")
@@ -86,6 +89,7 @@ object TelemetryExporter {
         sb.appendLine("  Active OI Regime      : ${card6.activeRegime}")
         sb.appendLine("  Mechanics             : ${card6.description}")
         sb.appendLine("  Strength Level        : ${card6.strengthLevel}")
+        sb.appendLine("  Leverage Environment  : ${card6.leverageEnvironment} (Score: ${card6.leverageScore}/100 | OI Pctile50: ${String.format(Locale.US, "%.1f%%", card6.oiPercentile50)})")
         sb.appendLine("  CVD Confirmation      : ${card6.cvdConfirmation}")
         sb.appendLine("  Window Price Delta %  : ${String.format(Locale.US, "%+.2f%%", card6.windowPriceDeltaPct)}")
         sb.appendLine("  OI Delta (Contracts)  : ${String.format(Locale.US, "%+.2f", card6.oiDeltaContracts)} (${String.format(Locale.US, "%+.2f%%", card6.oiDeltaPercent)})")
@@ -105,6 +109,9 @@ object TelemetryExporter {
         sb.appendLine()
         sb.appendLine("7. MULTI-TIER POSITIONING")
         sb.appendLine("  Smart Money Sentiment : ${card1.smartMoneySentiment}")
+        if (card1.consistencyNote.isNotEmpty()) {
+            sb.appendLine("  Consistency Note      : ${card1.consistencyNote}")
+        }
         sb.appendLine("  Retail L/S Ratio      : ${String.format(Locale.US, "%.2f [%s]", card1.retailLsRatio, card1.retailClassification)}")
         sb.appendLine("  Whale Account L/S     : ${String.format(Locale.US, "%.2f [%s]", card1.whaleAccountRatio, card1.whaleAccountClassification)}")
         sb.appendLine("  Whale Position L/S    : ${String.format(Locale.US, "%.2f [%s]", card1.whalePositionRatio, card1.whalePositionClassification)}")
@@ -239,13 +246,14 @@ object TelemetryExporter {
         )
 
         // 2. CARD 1 — MULTI-TIER POSITIONING & SMART MONEY
-        val smRationale = when (card1.smartMoneySentiment) {
+        val smRationaleBase = when (card1.smartMoneySentiment) {
             "EXTREMELY_BEARISH" -> "Whales are net-short or aggressively fading crowded retail long positions."
             "EXTREMELY_BULLISH" -> "Whales are net-long or aggressively fading crowded retail short positions."
             "BULLISH" -> "Top traders hold net-long margin position dominance (>= 1.40 ratio)."
             "BEARISH" -> "Top traders hold net-short margin position dominance (<= 0.85 ratio)."
             else -> "Whale and retail position distributions are in neutral alignment."
         }
+        val smRationale = if (card1.consistencyNote.isNotEmpty()) "$smRationaleBase Note: ${card1.consistencyNote}" else smRationaleBase
         row(
             "CARD 1 — MULTI-TIER POSITIONING",
             "Smart Money Sentiment",
@@ -419,6 +427,16 @@ object TelemetryExporter {
             "strength=${card6.strengthLevel}, cvdConfirmation=${card6.cvdConfirmation}",
             "Validates Open Interest regime signals against cumulative spot/futures taker volume delta."
         )
+        row(
+            "CARD 6 — OI FLOW REGIME",
+            "Leverage Environment",
+            "${card6.leverageEnvironment} (Score: ${card6.leverageScore}/100)",
+            card6.leverageEnvironment,
+            "< 20 LOW | 20..39 NORMAL | 40..59 ELEVATED | 60..79 CROWDED | >= 80 MANIA",
+            "leverageScore = fundingPts (max 45) + oiPts (max 35) + basisPts (max 20)",
+            "fundingRatePct=${String.format(Locale.US, "%+.4f%%", card5.fundingRatePct)}, oiPctile50=${String.format(Locale.US, "%.1f%%", card6.oiPercentile50)}, markIndexBasisPct=${String.format(Locale.US, "%+.4f%%", card5.markIndexBasisPct)}",
+            "Multi-variable leverage risk score quantifying systemic long/short crowding and squeeze vulnerability."
+        )
 
         // 8. CARD 7 — ORDER FLOW REGIME (WYCKOFF V3.5)
         row(
@@ -489,6 +507,16 @@ object TelemetryExporter {
         // 9. CARD 8 — FLOW CONSENSUS ENGINE
         row(
             "CARD 8 — FLOW CONSENSUS",
+            "Market State Summary",
+            card8.marketState.headline,
+            "RISK_${card8.marketState.riskLevel}",
+            "Synthesized top-level market profile across trend, flow, inventory, leverage, and risk level.",
+            "MarketStateSummary synthesis layer",
+            "trend=${card8.marketState.trend}, flow=${card8.marketState.participation}, inventory=${card8.marketState.inventory}, crowding=${card8.marketState.crowding}, risk=${card8.marketState.riskLevel}",
+            card8.marketState.expectedBehavior
+        )
+        row(
+            "CARD 8 — FLOW CONSENSUS",
             "Inventory vs Flow Conflict",
             "${card8.invVsFlowLabel} [${card8.invVsFlowBias}]",
             card8.invVsFlowBias,
@@ -502,7 +530,7 @@ object TelemetryExporter {
             "Market Intent",
             "${card8.intentState}: ${card8.intentDescription}",
             card8.intentState,
-            "(THIN-ASK DRIFT || EXPANSIVE BUYING) && SHORT COVERING = SHORT SQUEEZE | (THIN-BID DROP || EXPANSIVE SELLING) && LONG LIQUIDATIONS = LONG LIQUIDATION | (ASK ABSORPTION && NEW LONGS) || LONG TRAP = BULL TRAP FORMING | (BID ABSORPTION && NEW SHORTS) || SHORT TRAP = BEAR TRAP FORMING | EXPANSIVE BUYING && NEW LONGS = INITIATIVE BUYING | EXPANSIVE SELLING && NEW SHORTS = INITIATIVE SHORTING | else NEUTRAL AUCTION",
+            "(THIN-ASK DRIFT || EXPANSIVE BUYING) && SHORT COVERING = SHORT SQUEEZE | (THIN-BID DROP || EXPANSIVE SELLING) && LONG LIQUIDATIONS = LONG LIQUIDATION | (ASK ABSORPTION && NEW LONGS) || LONG TRAP = BULL TRAP FORMING | (BID ABSORPTION && NEW SHORTS) || SHORT TRAP = BEAR TRAP FORMING | EXPANSIVE BUYING && NEW LONGS = INITIATIVE BUYING | EXPANSIVE SELLING && NEW SHORTS = INITIATIVE SHORTING | UNCONFIRMED BUYING/SELLING | else NEUTRAL AUCTION",
             "Intent synthesis from OrderFlow regime + OI flow regime",
             "intentState=${card8.intentState}",
             "Synthesizes order book execution intent and institutional campaign motives."

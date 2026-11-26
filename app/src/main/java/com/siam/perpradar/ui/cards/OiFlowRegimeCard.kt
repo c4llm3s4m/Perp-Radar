@@ -72,10 +72,23 @@ fun OiFlowRegimeCard(
                         color = FormatUtils.parseColor(state.regimeColorHex)
                     )
                 }
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .background(FormatUtils.parseColor(state.leverageColorHex).copy(alpha = 0.2f), shape = RoundedCornerShape(4.dp))
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "LEVERAGE: ${state.leverageEnvironment}",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = FormatUtils.parseColor(state.leverageColorHex)
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = "Strength: ${state.strengthLevel} • ${state.cvdConfirmation}",
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     color = GrayText
                 )
             }
@@ -99,8 +112,9 @@ fun OiFlowRegimeCard(
                 title = "CARD 6 DIAGNOSTICS",
                 lines = listOf(
                     "Anchor Age        : ${state.debugState.anchorAgeMs} ms",
-                    "Price Delta %     : ${String.format(java.util.Locale.US, "%+.4f%%", state.debugState.priceDeltaPct)} (Thresh: >= ${state.debugState.priceThresholdPct}%, Margin: ${String.format(java.util.Locale.US, "%+.4f%%", pMargin)})",
-                    "OI Delta %        : ${String.format(java.util.Locale.US, "%+.4f%%", state.debugState.oiDeltaPct)} (Thresh: >= ${state.debugState.oiThresholdPct}%, Margin: ${String.format(java.util.Locale.US, "%+.4f%%", oiMargin)})",
+                    "OI Gate           : 0.25% | Current: ${String.format(java.util.Locale.US, "%.4f%%", kotlin.math.abs(state.debugState.oiDeltaPct))} | Distance: ${String.format(java.util.Locale.US, "%+.4f%%", oiMargin)}",
+                    "Price Gate        : 0.15% | Current: ${String.format(java.util.Locale.US, "%.4f%%", kotlin.math.abs(state.debugState.priceDeltaPct))} | Distance: ${String.format(java.util.Locale.US, "%+.4f%%", pMargin)}",
+                    "Leverage Env      : ${state.leverageEnvironment} (Score: ${state.leverageScore}/100 | OI Pctile50: ${String.format(java.util.Locale.US, "%.1f%%", state.oiPercentile50)})",
                     "Snapshot Buffer Sz: ${state.debugState.snapshotBufferSize}"
                 )
             )

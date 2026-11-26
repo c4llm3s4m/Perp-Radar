@@ -307,7 +307,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val session = sessions[currentSym] ?: return
 
         // Compute Cards
-        val card1 = computeCard1State(session)
+        val card1Raw = computeCard1State(session)
         val card2 = computeCard2State(session)
         val card3 = SmpeEngine.computeState(session)
         val card4 = computeCard4State(session)
@@ -316,6 +316,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val card7 = OrderFlowWyckoffEngine.computeState(session, currentTf)
         val card8 = FlowConsensusEngine.computeState(session, card3, card6, card7)
         val card9 = computeCard9State(session)
+
+        val consistencyNote = if (card1Raw.smartMoneySentiment == "NEUTRAL") {
+            when {
+                card1Raw.whaleAccountRatio <= 0.90 && card1Raw.whalePositionRatio >= 1.15 ->
+                    "Whales remain net long (${String.format(java.util.Locale.US, "%.2f", card1Raw.whalePositionRatio)}x), but bearish account count (${String.format(java.util.Locale.US, "%.2f", card1Raw.whaleAccountRatio)}x) prevents a bullish designation."
+                card3.regimeLabel == "ACCUMULATION" ->
+                    "SMPE detects marginal long capital buildup (${String.format(java.util.Locale.US, "%+.2f%%", card3.longCapitalDeltaPct)}) ahead of the static 1.40x whale ratio threshold."
+                card3.regimeLabel in listOf("DISTRIBUTION", "ABANDONMENT") ->
+                    "SMPE detects institutional inventory contraction (${String.format(java.util.Locale.US, "%+.2f%%", card3.longCapitalDeltaPct)}) despite neutral static ratios."
+                else -> ""
+            }
+        } else {
+            ""
+        }
+        val card1 = card1Raw.copy(consistencyNote = consistencyNote)
 
         val now = System.currentTimeMillis()
         val age = if (wsManager.lastTickMs > 0) (now - wsManager.lastTickMs).coerceAtLeast(0L) else 0L

@@ -71,6 +71,49 @@ object OiFlowRegimeEngine {
             else -> "NEUTRAL"
         }
 
+        // Leverage Environment Calculation
+        val oiValues = session.openInterestHist.takeLast(50).map { it.oiContractsDouble }
+        val currentOi = currentSnap.openInterest
+        val min50 = if (oiValues.isNotEmpty()) oiValues.minOrNull()!! else currentOi
+        val max50 = if (oiValues.isNotEmpty()) oiValues.maxOrNull()!! else (currentOi * 1.01)
+        val oiPercentile50 = if (max50 > min50) (((currentOi - min50) / (max50 - min50)) * 100.0).coerceIn(0.0, 100.0) else 50.0
+
+        val fundingRatePct = (session.premiumIndex?.fundingRateDouble ?: 0.0) * 100.0
+        val fundingPts = when {
+            abs(fundingRatePct) >= 0.20 -> 45
+            abs(fundingRatePct) >= 0.10 -> 35
+            abs(fundingRatePct) >= 0.03 -> 25
+            abs(fundingRatePct) > 0.01 -> 12
+            else -> 0
+        }
+
+        val oiPts = when {
+            oiPercentile50 >= 90.0 -> 35
+            oiPercentile50 >= 75.0 -> 25
+            oiPercentile50 >= 50.0 -> 15
+            else -> 5
+        }
+
+        val prem = session.premiumIndex
+        val mark = prem?.markPriceDouble ?: session.livePrice
+        val index = prem?.indexPriceDouble ?: session.livePrice
+        val markIndexBasisPct = if (index > 0) ((mark - index) / index) * 100.0 else 0.0
+        val basisPts = when {
+            abs(markIndexBasisPct) >= 0.30 -> 20
+            abs(markIndexBasisPct) >= 0.15 -> 12
+            abs(markIndexBasisPct) >= 0.05 -> 6
+            else -> 0
+        }
+
+        val leverageScore = (fundingPts + oiPts + basisPts).coerceIn(0, 100)
+        val (leverageEnv, leverageColor) = when {
+            leverageScore < 20 -> "LOW" to "#9CA3AF"
+            leverageScore <= 39 -> "NORMAL" to "#3B82F6"
+            leverageScore <= 59 -> "ELEVATED" to "#EAB308"
+            leverageScore <= 79 -> "CROWDED" to "#F97316"
+            else -> "MANIA" to "#EF4444"
+        }
+
         val debugState = Card6DebugState(
             anchorAgeMs = anchorAgeMs,
             priceDeltaPct = priceDeltaPct,
@@ -89,6 +132,10 @@ object OiFlowRegimeEngine {
             windowPriceDeltaPct = priceDeltaPct,
             oiDeltaContracts = oiDelta,
             oiDeltaPercent = oiDeltaPct,
+            leverageEnvironment = leverageEnv,
+            leverageScore = leverageScore,
+            oiPercentile50 = oiPercentile50,
+            leverageColorHex = leverageColor,
             debugState = debugState
         )
     }
