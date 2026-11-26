@@ -1,0 +1,109 @@
+package com.siam.perpradar.ui.cards
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.siam.perpradar.data.model.Card6OiFlowRegimeState
+import com.siam.perpradar.ui.components.DebugDrawer
+import com.siam.perpradar.ui.components.DebugToggleButton
+import com.siam.perpradar.ui.theme.CardBackground
+import com.siam.perpradar.ui.theme.GrayText
+import com.siam.perpradar.ui.utils.FormatUtils
+
+@Composable
+fun OiFlowRegimeCard(
+    state: Card6OiFlowRegimeState,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit
+) {
+    var isDebugExpanded by remember { mutableStateOf(false) }
+
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        colors = CardDefaults.cardColors(containerColor = CardBackground),
+        shape = RoundedCornerShape(10.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "6. OI FLOW REGIME (LIVE DELTA)",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    color = Color.White
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    DebugToggleButton(
+                        isExpanded = isDebugExpanded,
+                        onToggle = { isDebugExpanded = !isDebugExpanded }
+                    )
+                    IconButton(onClick = onMoveUp, modifier = Modifier.size(24.dp)) { Text("▲", fontSize = 11.sp, color = GrayText) }
+                    IconButton(onClick = onMoveDown, modifier = Modifier.size(24.dp)) { Text("▼", fontSize = 11.sp, color = GrayText) }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Main Badge & Description
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .background(FormatUtils.parseColor(state.regimeColorHex).copy(alpha = 0.2f), shape = RoundedCornerShape(4.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = state.activeRegime,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = FormatUtils.parseColor(state.regimeColorHex)
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Strength: ${state.strengthLevel} • ${state.cvdConfirmation}",
+                    fontSize = 11.sp,
+                    color = GrayText
+                )
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(state.description, fontSize = 11.sp, color = Color.LightGray)
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(String.format(java.util.Locale.US, "Price Delta: %+.2f%%", state.windowPriceDeltaPct), fontSize = 11.sp, color = GrayText)
+                val formattedOiDelta = (if (state.oiDeltaContracts >= 0) "+" else "-") + FormatUtils.formatVol(kotlin.math.abs(state.oiDeltaContracts))
+                Text(String.format(java.util.Locale.US, "OI Delta: %s (%+.2f%%)", formattedOiDelta, state.oiDeltaPercent), fontSize = 11.sp, color = GrayText)
+            }
+
+            // Expandable Debug Drawer
+            val pMargin = kotlin.math.abs(state.debugState.priceDeltaPct) - state.debugState.priceThresholdPct
+            val oiMargin = kotlin.math.abs(state.debugState.oiDeltaPct) - state.debugState.oiThresholdPct
+            DebugDrawer(
+                isExpanded = isDebugExpanded,
+                title = "CARD 6 DIAGNOSTICS",
+                lines = listOf(
+                    "Anchor Age        : ${state.debugState.anchorAgeMs} ms",
+                    "Price Delta %     : ${String.format(java.util.Locale.US, "%+.4f%%", state.debugState.priceDeltaPct)} (Thresh: >= ${state.debugState.priceThresholdPct}%, Margin: ${String.format(java.util.Locale.US, "%+.4f%%", pMargin)})",
+                    "OI Delta %        : ${String.format(java.util.Locale.US, "%+.4f%%", state.debugState.oiDeltaPct)} (Thresh: >= ${state.debugState.oiThresholdPct}%, Margin: ${String.format(java.util.Locale.US, "%+.4f%%", oiMargin)})",
+                    "Snapshot Buffer Sz: ${state.debugState.snapshotBufferSize}"
+                )
+            )
+        }
+    }
+}
