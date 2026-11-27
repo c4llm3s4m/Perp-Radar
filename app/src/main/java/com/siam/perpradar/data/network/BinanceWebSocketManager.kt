@@ -49,6 +49,7 @@ class BinanceWebSocketManager(
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val reqIdCounter = AtomicInteger(1)
     private var reconnectJob: Job? = null
+    private var watchdogJob: Job? = null
 
     private val activeStreams = ConcurrentHashMap.newKeySet<String>()
     private var currentSymbols = listOf<String>()
@@ -67,6 +68,10 @@ class BinanceWebSocketManager(
 
     @Volatile var isConnected: Boolean = false
         private set
+
+    init {
+        startWatchdog()
+    }
 
     fun getActiveStreams(): List<String> = activeStreams.toList()
 
@@ -171,6 +176,7 @@ class BinanceWebSocketManager(
     private fun createWebSocketListener(): WebSocketListener {
         return object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (webSocket !== this@BinanceWebSocketManager.webSocket) return
                 isConnected = true
                 val nowMs = System.currentTimeMillis()
                 _events.tryEmit(WsEvent.ConnectionStatus(true, "🟢 LIVE (Futures WS)"))
@@ -186,7 +192,6 @@ class BinanceWebSocketManager(
                         lifecycleState = if (desiredStreams.isNotEmpty()) "SUBSCRIBING" else "CONNECTED",
                         lastHttpCode = response.code,
                         lastConnectedAtMs = nowMs,
-                        attemptCount = 0,
                         subscribedStreams = desiredStreams.toList()
                     )
                 }
@@ -200,12 +205,14 @@ class BinanceWebSocketManager(
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
+                if (webSocket !== this@BinanceWebSocketManager.webSocket) return
                 scope.launch {
                     parseAndDispatchMessage(text)
                 }
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                if (webSocket !== this@BinanceWebSocketManager.webSocket || _telemetry.value.lifecycleState == "IDLE") return
                 isConnected = false
                 _telemetry.update {
                     it.copy(
@@ -218,6 +225,7 @@ class BinanceWebSocketManager(
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                if (webSocket !== this@BinanceWebSocketManager.webSocket || _telemetry.value.lifecycleState == "IDLE") return
                 isConnected = false
                 _events.tryEmit(WsEvent.ConnectionStatus(false, "🔴 CLOSED"))
                 _telemetry.update {
@@ -227,11 +235,11 @@ class BinanceWebSocketManager(
                         lastCloseReason = reason
                     )
                 }
-                logEvent("CLOSED ($code: $reason) -> retry in 3s")
                 reconnectLater()
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (webSocket !== this@BinanceWebSocketManager.webSocket || _telemetry.value.lifecycleState == "IDLE") return
                 isConnected = false
                 val reasonStr = "${t.javaClass.simpleName}: ${t.message ?: ""}"
                 Log.e("PR_INGEST", "WS failure: ${t.message}", t)
@@ -244,7 +252,6 @@ class BinanceWebSocketManager(
                         lastHttpCode = response?.code
                     )
                 }
-                logEvent("FAILURE ($reasonStr) -> retry in 3s")
                 reconnectLater()
             }
         }
@@ -259,7 +266,8 @@ class BinanceWebSocketManager(
                     _telemetry.update {
                         it.copy(
                             lifecycleState = "CONNECTED",
-                            lastAckId = ackId
+                            lastAckId = ackId,
+                            attemptCount = 0 // Reset attemptCount ONLY on confirmed Binance SUBSCRIBE ACK
                         )
                     }
                     logEvent("CONNECTED (Binance ACK ID #$ackId)")
@@ -298,21 +306,60 @@ class BinanceWebSocketManager(
         }
     }
 
+    private fun calculateBackoffDelayMs(attempt: Int): Long {
+        val baseMs = (1000L * (1L shl (attempt - 1).coerceIn(0, 5))).coerceAtMost(30_000L)
+        val jitter = 0.8 + (Math.random() * 0.4) // ±20% jitter
+        return (baseMs * jitter).toLong().coerceIn(800L, 36_000L)
+    }
+
     private fun reconnectLater() {
         val oldWs = this.webSocket
         this.webSocket = null
         runCatching { oldWs?.close(1000, "Reconnecting") }
 
+        val currentAttempt = _telemetry.value.attemptCount
+        val delayMs = calculateBackoffDelayMs(currentAttempt)
+        val delaySecStr = String.format(Locale.US, "%.1fs", delayMs / 1000.0)
+
+        logEvent("RECONNECT_BACKOFF (attempt #$currentAttempt) -> retry in $delaySecStr")
+
         reconnectJob?.cancel()
         reconnectJob = scope.launch {
-            delay(3000)
-            if (webSocket == null) {
+            delay(delayMs)
+            if (webSocket == null && _telemetry.value.lifecycleState != "IDLE") {
                 connect()
             }
         }
     }
 
+    private fun startWatchdog() {
+        watchdogJob?.cancel()
+        watchdogJob = scope.launch {
+            while (isActive) {
+                delay(5000L)
+                val state = _telemetry.value
+                if (isConnected && currentSymbols.isNotEmpty() && state.lifecycleState == "CONNECTED") {
+                    val nowMs = System.currentTimeMillis()
+                    val tickAgeMs = if (lastTickMs > 0) nowMs - lastTickMs else 0L
+                    val uptimeMs = if (state.lastConnectedAtMs > 0) nowMs - state.lastConnectedAtMs else 0L
+
+                    // 1. Silent stream freeze (>30s no ticks when connected >= 30s)
+                    val isStale = lastTickMs > 0 && tickAgeMs > 30_000L && uptimeMs >= 30_000L
+                    // 2. Binance 24-hour forced disconnect window (reconnect at 23h 50m)
+                    val approaches24hLimit = uptimeMs >= (23 * 3_600_000L + 50 * 60_000L)
+
+                    if (isStale || approaches24hLimit) {
+                        val reasonStr = if (isStale) "No ticks for ${tickAgeMs / 1000}s" else "Approaching 24h limit"
+                        logEvent("WATCHDOG_STALE ($reasonStr) -> reconnecting")
+                        reconnectLater()
+                    }
+                }
+            }
+        }
+    }
+
     fun disconnect() {
+        watchdogJob?.cancel()
         reconnectJob?.cancel()
         webSocket?.close(1000, "App closed")
         webSocket = null
