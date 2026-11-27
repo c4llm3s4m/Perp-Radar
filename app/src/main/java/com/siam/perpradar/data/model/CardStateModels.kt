@@ -116,6 +116,7 @@ data class Card7DebugState(
 data class Card7OrderFlowRegimeState(
     val activeRegime: String = "BALANCED FLOW",
     val regimeColorHex: String = "#9CA3AF",
+    val regimeComment: String = "Balanced two-way auction with no dominant taker aggression or structural absorption",
     val effortVsResult: String = "NORMAL EFFORT / AUCTION",
     val flowEfficiencyLabel: String = "NORMAL_AUCTION",
     val directionalEfficiency: Double = 0.0,
@@ -176,4 +177,20 @@ data class Card9CvdState(
     val cvdPoints: List<Double> = emptyList(),
     val latestCvd: Double = 0.0,
     val isTrendingUp: Boolean = true
+)
+
+data class WsDebugTelemetry(
+    val lifecycleState: String = "IDLE", // IDLE, CONNECTING, OPEN_HANDSHAKE, SUBSCRIBING, CONNECTED, CLOSING, RECONNECT_BACKOFF, FAILED
+    val endpointUrl: String = "wss://fstream.binance.com/market/stream",
+    val activeNetworkTransport: String = "NONE / NO_INTERNET", // WIFI, CELLULAR, VPN, ETHERNET, NONE / NO_INTERNET
+    val attemptCount: Int = 0,
+    val connectStartedAtMs: Long = 0L,
+    val lastConnectedAtMs: Long = 0L,
+    val lastFailureReason: String = "NONE",
+    val lastHttpCode: Int? = null,
+    val lastCloseCode: Int? = null,
+    val lastCloseReason: String = "NONE",
+    val subscribedStreams: List<String> = emptyList(),
+    val lastAckId: Long? = null,
+    val recentEvents: List<String> = emptyList()
 )

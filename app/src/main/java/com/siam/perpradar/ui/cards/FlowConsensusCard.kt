@@ -211,17 +211,26 @@ fun FlowConsensusCard(
             }
 
             // Expandable Debug Drawer
+            val drawerLines = mutableListOf(
+                "Score Breakdown   : SMPE: ${state.debugState.smpeScore}/30 | OI: ${state.debugState.oiScore}/25 | OF: ${state.debugState.ofScore}/20 | MOM: ${state.debugState.momentumScore}/15 | PERS: ${state.debugState.persistenceScore}/10",
+                "High Conf Tier: 75 | Current Score: ${state.confidencePct} | Distance: ${String.format(java.util.Locale.US, "%+d", state.confidencePct - 75)}",
+                "Med Conf Tier : 45 | Current Score: ${state.confidencePct} | Distance: ${String.format(java.util.Locale.US, "%+d", state.confidencePct - 45)}",
+                "SMPE Override     : ${state.debugState.isSmpeOverride}",
+                "Consensus History : Size: ${state.debugState.memoryHistorySize} events",
+                "Last Consensus    : ${state.lastConsensusText}"
+            )
+
+            if (state.consensusHistoryLog.isNotEmpty()) {
+                drawerLines.add("--- CONSENSUS TRANSITION HISTORY LOG ---")
+                state.consensusHistoryLog.take(5).forEachIndexed { idx, entry ->
+                    drawerLines.add("#${idx + 1} $entry")
+                }
+            }
+
             DebugDrawer(
                 isExpanded = isDebugExpanded,
                 title = "CARD 8 CONSENSUS SCORE DIAGNOSTICS",
-                lines = listOf(
-                    "Score Breakdown   : SMPE: ${state.debugState.smpeScore}/30 | OI: ${state.debugState.oiScore}/25 | OF: ${state.debugState.ofScore}/20 | MOM: ${state.debugState.momentumScore}/15 | PERS: ${state.debugState.persistenceScore}/10",
-                    "High Conf Tier: 75 | Current Score: ${state.confidencePct} | Distance: ${String.format(java.util.Locale.US, "%+d", state.confidencePct - 75)}",
-                    "Med Conf Tier : 45 | Current Score: ${state.confidencePct} | Distance: ${String.format(java.util.Locale.US, "%+d", state.confidencePct - 45)}",
-                    "SMPE Override     : ${state.debugState.isSmpeOverride}",
-                    "Consensus History : Size: ${state.debugState.memoryHistorySize} events",
-                    "Last Consensus    : ${state.lastConsensusText}"
-                )
+                lines = drawerLines
             )
         }
     }

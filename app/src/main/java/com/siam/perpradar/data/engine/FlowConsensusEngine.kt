@@ -13,8 +13,8 @@ object FlowConsensusEngine {
     ): Card8FlowConsensusState {
         val flowBuying = ofState.deltaPct >= 3.0
         val flowSelling = ofState.deltaPct <= -3.0
-        val inventoryIncreasing = smpeState.longCapitalDeltaPct > 0
-        val inventoryDecreasing = smpeState.longCapitalDeltaPct < 0
+        val inventoryIncreasing = smpeState.longCapitalDeltaPct >= 0.15
+        val inventoryDecreasing = smpeState.longCapitalDeltaPct <= -0.15
 
         // 1. Inventory vs Flow Conflict
         val (invVsFlowLabel, invVsFlowBias) = when {
@@ -67,6 +67,8 @@ object FlowConsensusEngine {
 
         val (consensus, consensusColor) = when {
             isSmpeOverride -> "SMART MONEY DOMINANCE" to "#10B981"
+            ofRegime == "LONG TRAP" -> "LONG TRAP" to "#F97316"
+            ofRegime == "SHORT TRAP" -> "SHORT TRAP" to "#F59E0B"
             ofRegime == "BID ABSORPTION" && oiRegime == "NEW SHORTS" -> "BULLISH ABSORPTION TRAP" to "#00C853"
             ofRegime == "ASK ABSORPTION" && (oiRegime == "NEW LONGS" || smpeState.regimeLabel == "DISTRIBUTION") -> "BEARISH DISTRIBUTION WALL" to "#FF9100"
             oiRegime == "NEW LONGS" && flowBuying -> "STRONG BULLISH CONTINUATION" to "#10B981"
@@ -102,7 +104,9 @@ object FlowConsensusEngine {
 
         val oiScore = when {
             oiRegime in listOf("NEW LONGS", "NEW SHORTS") -> 25
-            oiRegime in listOf("SHORT COVERING", "LONG LIQUIDATIONS") -> 12
+            oiRegime in listOf("SHORT COVERING", "LONG LIQUIDATIONS", "SHORT EXIT", "LONG EXIT") -> {
+                if (exitClass.classification in listOf("LIQUIDATION CASCADE", "SHORT SQUEEZE", "CAPITULATION") && exitClass.confidencePct >= 60) 16 else 12
+            }
             else -> 10
         }
 
@@ -190,9 +194,9 @@ object FlowConsensusEngine {
         }
 
         val riskLevel = when {
-            oiState.leverageEnvironment in listOf("MANIA", "CROWDED") || tradeConviction == "LOW" -> "EXTREME"
-            oiState.leverageEnvironment == "ELEVATED" -> "HIGH"
-            totalConfidence < 45 -> "ELEVATED"
+            oiState.leverageEnvironment == "MANIA" || (oiState.exitClassification.classification in listOf("LIQUIDATION CASCADE", "CAPITULATION", "SHORT SQUEEZE") && oiState.exitClassification.confidencePct >= 60) -> "EXTREME"
+            oiState.leverageEnvironment == "CROWDED" || ofState.activeRegime in listOf("LONG TRAP", "SHORT TRAP") -> "HIGH"
+            oiState.leverageEnvironment == "ELEVATED" || tradeConviction == "LOW" || totalConfidence < 45 -> "ELEVATED"
             else -> "MODERATE"
         }
 
@@ -218,15 +222,19 @@ object FlowConsensusEngine {
             expectedBehavior = expectedBehavior
         )
 
-        // Record non-neutral consensus transitions to memory history list
+        // Record non-neutral consensus transitions to memory history list (deduplicated)
         if (consensus != "NEUTRAL") {
-            session.addConsensusLog(
-                ConsensusLogEntry(
-                    timestampMs = System.currentTimeMillis(),
-                    stateStr = consensus,
-                    colorHex = consensusColor
+            val nowMs = System.currentTimeMillis()
+            val latest = session.getConsensusLogList().lastOrNull()
+            if (latest == null || latest.stateStr != consensus || (nowMs - latest.timestampMs) >= 60_000L) {
+                session.addConsensusLog(
+                    ConsensusLogEntry(
+                        timestampMs = nowMs,
+                        stateStr = consensus,
+                        colorHex = consensusColor
+                    )
                 )
-            )
+            }
         }
 
         val historyLogs = session.getConsensusLogList().reversed().map { entry ->

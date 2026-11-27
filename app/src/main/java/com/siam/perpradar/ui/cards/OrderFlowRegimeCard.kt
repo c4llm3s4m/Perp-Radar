@@ -85,6 +85,8 @@ fun OrderFlowRegimeCard(
 
             Spacer(modifier = Modifier.height(6.dp))
             Text(state.effortVsResult, fontSize = 11.sp, color = Color.LightGray)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(state.regimeComment, fontSize = 11.sp, color = Color.LightGray)
 
             Spacer(modifier = Modifier.height(8.dp))
 

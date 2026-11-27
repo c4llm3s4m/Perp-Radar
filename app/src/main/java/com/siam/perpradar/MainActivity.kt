@@ -24,6 +24,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.siam.perpradar.ui.cards.*
+import com.siam.perpradar.ui.components.DebugDrawer
+import com.siam.perpradar.ui.components.DebugToggleButton
 import com.siam.perpradar.ui.dialogs.*
 import com.siam.perpradar.ui.theme.*
 import com.siam.perpradar.ui.utils.FormatUtils
@@ -143,6 +145,8 @@ fun PerpRadarAppScreen(viewModel: MainViewModel) {
             }
 
             // Live Price & Timeframe Selector Bar
+            var isWsDebugExpanded by remember { mutableStateOf(false) }
+
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -157,11 +161,18 @@ fun PerpRadarAppScreen(viewModel: MainViewModel) {
                         color = AccentBlue
                     )
                     val wsStatusIcon = if (uiState.wsConnectionStatus.contains("LIVE")) "🟢" else "🔴"
-                    Text(
-                        text = "WS: $wsStatusIcon | aggTrades: ${uiState.aggTradeCount} (${uiState.lastTickAgeMs}ms ago) | klines: ${uiState.klineCount} | Throttle: ${uiState.connectionMode.intervalMs}ms",
-                        fontSize = 9.sp,
-                        color = GrayText
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "WS: $wsStatusIcon | aggTrades: ${uiState.aggTradeCount} (${uiState.lastTickAgeMs}ms ago) | klines: ${uiState.klineCount} | Throttle: ${uiState.connectionMode.intervalMs}ms",
+                            fontSize = 9.sp,
+                            color = GrayText
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        DebugToggleButton(
+                            isExpanded = isWsDebugExpanded,
+                            onToggle = { isWsDebugExpanded = !isWsDebugExpanded }
+                        )
+                    }
                 }
 
                 Row(
@@ -179,6 +190,35 @@ fun PerpRadarAppScreen(viewModel: MainViewModel) {
                         )
                     }
                 }
+            }
+
+            if (isWsDebugExpanded) {
+                val wsTelem = uiState.wsDebugTelemetry
+                val nowMs = System.currentTimeMillis()
+                val durationMs = if (wsTelem.lastConnectedAtMs > 0) (nowMs - wsTelem.lastConnectedAtMs) else if (wsTelem.connectStartedAtMs > 0) (nowMs - wsTelem.connectStartedAtMs) else 0L
+                val durationSec = durationMs / 1000L
+                val ackStr = if (wsTelem.lastAckId != null) "CONFIRMED (ACK #${wsTelem.lastAckId})" else "AWAITING ACK"
+                val errStr = if (wsTelem.lastFailureReason != "NONE") wsTelem.lastFailureReason else if (wsTelem.lastCloseReason != "NONE") "${wsTelem.lastCloseCode}: ${wsTelem.lastCloseReason}" else "NONE"
+
+                val wsLines = mutableListOf(
+                    "Lifecycle State   : ${wsTelem.lifecycleState} (Elapsed: ${durationSec}s | Attempt #${wsTelem.attemptCount})",
+                    "Network Transport : ${wsTelem.activeNetworkTransport} | Endpoint: ${wsTelem.endpointUrl}",
+                    "Subscription ACK  : $ackStr | Active Streams: ${wsTelem.subscribedStreams.size}",
+                    "Last Error / Close: $errStr (HTTP ${wsTelem.lastHttpCode ?: "-"})"
+                )
+                if (wsTelem.recentEvents.isNotEmpty()) {
+                    wsLines.add("--- RECENT WS LIFECYCLE EVENTS ---")
+                    wsTelem.recentEvents.takeLast(6).forEach { ev ->
+                        wsLines.add(ev)
+                    }
+                }
+
+                DebugDrawer(
+                    isExpanded = true,
+                    title = "WEBSOCKET CONNECTION DIAGNOSTICS",
+                    lines = wsLines
+                )
+                Spacer(modifier = Modifier.height(4.dp))
             }
 
             Spacer(modifier = Modifier.height(4.dp))

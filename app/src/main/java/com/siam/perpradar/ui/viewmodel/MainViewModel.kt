@@ -46,7 +46,8 @@ data class MainUiState(
     val card9State: Card9CvdState = Card9CvdState(),
     val aggTradeCount: Long = 0L,
     val klineCount: Long = 0L,
-    val lastTickAgeMs: Long = 0L
+    val lastTickAgeMs: Long = 0L,
+    val wsDebugTelemetry: WsDebugTelemetry = WsDebugTelemetry()
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -95,8 +96,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         // Connect WebSocket and listen for events
-        wsManager.connect()
+        wsManager.connect(getApplication())
         wsManager.updateSubscriptions(loadedWatchlist.map { it.symbol }, _uiState.value.activeTimeframe)
+
+        viewModelScope.launch {
+            wsManager.telemetry.collect { wsTelem ->
+                _uiState.update { it.copy(wsDebugTelemetry = wsTelem) }
+            }
+        }
 
         observeWebSocketEvents()
         startRestPollingLoop()

@@ -42,7 +42,8 @@ object OiFlowRegimeEngine {
         val cvdDelta = currentSnap.cumulativeVolumeDelta - anchorSnap.cumulativeVolumeDelta
 
         val hasSufficientWindow = anchorAgeMs >= (windowMs / 2)
-        val passesFilter = hasSufficientWindow && abs(priceDeltaPct) >= 0.15 && abs(oiDeltaPct) >= 0.25
+        val isAnchorFresh = anchorAgeMs <= (windowMs * 2.5).toLong()
+        val passesFilter = hasSufficientWindow && isAnchorFresh && abs(priceDeltaPct) >= 0.15 && abs(oiDeltaPct) >= 0.25
 
         val (regime, color, desc) = if (!passesFilter) {
             Triple("NEUTRAL", "#9CA3AF", "Insufficient data or below noise thresholds")
@@ -116,7 +117,7 @@ object OiFlowRegimeEngine {
 
         // Layer 2 Violence-Scored Exit Classification Engine
         val exitClassification = if (regime in listOf("LONG EXIT", "SHORT EXIT")) {
-            val tfMult = OrderFlowWyckoffEngine.getThresholds(timeframe).scaleFactor / 2.2
+            val tfMult = maxOf(OrderFlowWyckoffEngine.getThresholds(timeframe).scaleFactor / 2.2, 0.75)
             val absP = abs(priceDeltaPct) / tfMult
             val absOi = abs(oiDeltaPct) / tfMult
 
@@ -200,14 +201,22 @@ object OiFlowRegimeEngine {
                     "PROFIT TAKING" to (if (regime == "LONG EXIT") "#22C55E" else "#38BDF8")
             }
 
-            val confidencePct = (45 + (violenceScore * 0.51)).toInt().coerceIn(45, 96)
+            val confidencePct = when (classLabel) {
+                "CAPITULATION" -> (80 + ((violenceScore - 80) * 0.8)).toInt().coerceIn(80, 98)
+                "LIQUIDATION CASCADE", "SHORT SQUEEZE" -> (62 + ((violenceScore - 55) * 0.75)).toInt().coerceIn(60, 95)
+                "DELEVERAGING" -> {
+                    val distFromMid = abs(violenceScore - 42)
+                    (86 - (distFromMid * 1.8)).toInt().coerceIn(55, 90)
+                }
+                else -> (92 - (violenceScore * 1.1)).toInt().coerceIn(58, 95)
+            }
 
             val breakdown = listOf(
-                "+$priceSeverity Price Shock (${String.format(java.util.Locale.US, "%+.2f%%", priceDeltaPct)})",
-                "+$oiSeverity OI Contraction (${String.format(java.util.Locale.US, "%+.2f%%", oiDeltaPct)})",
-                if (effortSeverity > 0) "+$effortSeverity Effort Spike (${String.format(java.util.Locale.US, "%.1fx", effortRatio)})" else "+0 Normal Effort",
+                "+$priceSeverity Price Severity (${String.format(java.util.Locale.US, "%+.2f%%", priceDeltaPct)})",
+                "+$oiSeverity OI Severity (${String.format(java.util.Locale.US, "%+.2f%%", oiDeltaPct)})",
+                if (effortSeverity > 0) "+$effortSeverity Effort Ratio (${String.format(java.util.Locale.US, "%.1fx", effortRatio)})" else "+0 Normal Effort",
                 if (deltaSeverity > 0) "+$deltaSeverity Directional Delta (${String.format(java.util.Locale.US, "%+.1f%%", deltaPct)})" else "+0 Neutral Delta",
-                if (leverageBonus > 0) "+$leverageBonus Crowded Leverage ($leverageEnv)" else "+0 Normal Leverage",
+                if (leverageBonus > 0) "+$leverageBonus Leverage Crowding ($leverageEnv)" else "+0 Normal Leverage",
                 if (smpeMitigation != 0) "${String.format(java.util.Locale.US, "%+d", smpeMitigation)} SMPE Inventory Skew" else "+0 Neutral SMPE"
             )
 

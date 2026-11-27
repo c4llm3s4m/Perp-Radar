@@ -83,7 +83,6 @@ object TelemetryExporter {
         sb.appendLine("  Net Inventory         : \$${formatMillions(card3.netInventory)}")
         sb.appendLine("  Inventory Momentum    : ${String.format(Locale.US, "%+.2f%%", card3.inventoryMomentum)}")
         sb.appendLine("  Position Share (L/S)  : ${String.format(Locale.US, "%.2f%% Long / %.2f%% Short", card3.longPositionPct, card3.shortPositionPct)}")
-        sb.appendLine("  Transition Label      : NONE")
         sb.appendLine()
         sb.appendLine("5. OI FLOW REGIME (LIVE DELTA)")
         sb.appendLine("  Active OI Regime      : ${card6.activeRegime}")
@@ -93,6 +92,8 @@ object TelemetryExporter {
         if (card6.exitClassification.isApplicable) {
             sb.appendLine("  Exit Classification   : ${card6.exitClassification.classification} (${card6.exitClassification.confidencePct}% | Violence: ${card6.exitClassification.violenceScore}/100)")
             sb.appendLine("  Exit Narrative        : ${card6.exitClassification.narrative}")
+            sb.appendLine("  Exit Breakdown        : ${card6.exitClassification.scoreBreakdown.joinToString(" | ")}")
+            sb.appendLine("  Exit Evidence         : ${card6.exitClassification.supportingConditions.joinToString(" | ")}")
         }
         sb.appendLine("  CVD Confirmation      : ${card6.cvdConfirmation}")
         sb.appendLine("  Window Price Delta %  : ${String.format(Locale.US, "%+.2f%%", card6.windowPriceDeltaPct)}")
@@ -100,6 +101,7 @@ object TelemetryExporter {
         sb.appendLine()
         sb.appendLine("6. ORDER FLOW REGIME (WYCKOFF V3.5)")
         sb.appendLine("  Active Flow Regime    : ${card7.activeRegime}")
+        sb.appendLine("  Comment               : ${card7.regimeComment}")
         sb.appendLine("  Effort vs Result      : ${card7.effortVsResult}")
         sb.appendLine("  Flow Efficiency & St  : ${String.format(Locale.US, "%.4f [%s]", card7.debugState.flowEfficiency, card7.flowEfficiencyLabel)}")
         sb.appendLine("  Dir Efficiency & Bias : ${String.format(Locale.US, "%+.4f [%s]", card7.directionalEfficiency, card7.directionalEfficiencyBias)}")
@@ -403,8 +405,8 @@ object TelemetryExporter {
         val oiRationale = when (card6.activeRegime) {
             "NEW LONGS" -> "Fresh capital entering Longs (Buy-to-Open), expanding Open Interest alongside upward price expansion."
             "NEW SHORTS" -> "Fresh capital entering Shorts (Sell-to-Open), expanding Open Interest alongside downward price expansion."
-            "SHORT COVERING" -> "Shorts buying back positions (Buy-to-Close), reducing Open Interest while pushing price upward."
-            "LONG LIQUIDATIONS" -> "Longs exiting or being liquidated (Sell-to-Close), reducing Open Interest while pressing price downward."
+            "SHORT EXIT" -> "Short positions closing (Buy-to-Close), reducing Open Interest while producing upward price pressure."
+            "LONG EXIT" -> "Long positions closing (Sell-to-Close), reducing Open Interest while producing downward price pressure."
             else -> "Open Interest and price changes are below minimum noise filtering thresholds."
         }
         val oiDeltaStr = (if (card6.oiDeltaContracts >= 0) "+" else "-") + formatVolVal(kotlin.math.abs(card6.oiDeltaContracts))
@@ -416,7 +418,7 @@ object TelemetryExporter {
             "OI Flow Quadrant Regime",
             card6.activeRegime,
             card6.activeRegime,
-            "Noise Gate: abs(priceDeltaPct) >= 0.15% && abs(oiDeltaPct) >= 0.25% | NEW LONGS: dOI > 0 && dP > 0 | NEW SHORTS: dOI > 0 && dP < 0 | SHORT COVERING: dOI < 0 && dP > 0 | LONG LIQUIDATIONS: dOI < 0 && dP < 0 | NEUTRAL: below gate",
+            "Noise Gate: abs(priceDeltaPct) >= 0.15% && abs(oiDeltaPct) >= 0.25% | NEW LONGS: dOI > 0 && dP > 0 | NEW SHORTS: dOI > 0 && dP < 0 | SHORT EXIT: dOI < 0 && dP > 0 | LONG EXIT: dOI < 0 && dP < 0 | NEUTRAL: below gate",
             "priceDeltaPct = ((currPrice - anchorPrice) / anchorPrice) * 100; oiDeltaPct = ((currOI - anchorOI) / anchorOI) * 100",
             card6Cond,
             oiRationale
@@ -445,7 +447,7 @@ object TelemetryExporter {
             val breakdownStr = card6.exitClassification.scoreBreakdown.joinToString("; ")
             val conditionsStr = card6.exitClassification.supportingConditions.joinToString("; ")
             row(
-                "CARD 6 — OI FLOW REGIME",
+                "CARD 6 — EXIT CLASSIFICATION",
                 "Exit Classification & Violence Audit",
                 "${card6.exitClassification.classification} (${card6.exitClassification.confidencePct}%)",
                 card6.exitClassification.classification,
@@ -467,17 +469,7 @@ object TelemetryExporter {
             "interval=$interval",
             "Timeframe-adjusted threshold parameters for Wyckoff order flow classification."
         )
-        val wyckoffRationale = when (card7.activeRegime) {
-            "LONG TRAP" -> "Aggressive buying delta trapped at highs with negative price progress, indicating overhead supply absorption and impending long liquidation."
-            "SHORT TRAP" -> "Aggressive selling delta trapped at lows with positive price progress, indicating bid support absorption and impending short squeeze."
-            "ASK ABSORPTION" -> "Strong buying delta absorbed by passive sell limit orders, capping upward price progress."
-            "BID ABSORPTION" -> "Strong selling delta absorbed by passive buy limit orders, defending price support."
-            "EXPANSIVE BUYING" -> "Strong buying delta driving clean upward price expansion through thin ask liquidity."
-            "EXPANSIVE SELLING" -> "Strong selling delta driving clean downward price expansion through thin bid liquidity."
-            "THIN-ASK DRIFT" -> "Low taker volume delta accompanied by upward price drift due to sparse ask liquidity overhead."
-            "THIN-BID DROP" -> "Low taker volume delta accompanied by downward price drop due to sparse bid liquidity below."
-            else -> "Order flow taker volume delta and price progress are in neutral auction equilibrium."
-        }
+        val wyckoffRationale = card7.regimeComment
         val deltaMargin = kotlin.math.abs(card7.deltaPct) - card7.debugState.trigger
         val priceMargin = kotlin.math.abs(card7.priceDeltaPct) - card7.debugState.absMax
         val card7Cond = "deltaPct=${String.format(Locale.US, "%+.2f%%", card7.deltaPct)} (margin ${String.format(Locale.US, "%+.2f%%", deltaMargin)} vs ${card7.debugState.trigger}% trig), priceDelta=${String.format(Locale.US, "%+.2f%%", card7.priceDeltaPct)} (margin ${String.format(Locale.US, "%+.2f%%", priceMargin)} vs ${card7.debugState.absMax}% absMax)"

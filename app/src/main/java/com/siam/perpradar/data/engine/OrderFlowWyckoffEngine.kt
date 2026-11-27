@@ -171,9 +171,22 @@ object OrderFlowWyckoffEngine {
             else -> "NEUTRAL"
         }
 
+        val regimeComment = when (regime) {
+            "LONG TRAP" -> "Aggressive buying delta trapped at highs with negative price progress; overhead supply absorbing buyers"
+            "SHORT TRAP" -> "Aggressive selling delta trapped at lows with positive price progress; bid support absorbing sellers"
+            "ASK ABSORPTION" -> "Strong buying delta absorbed by passive sell limit orders capping upward price progress"
+            "BID ABSORPTION" -> "Strong selling delta absorbed by passive buy limit orders defending price support"
+            "EXPANSIVE BUYING" -> "${if (effortRatio >= 1.3) "High" else "Initiative"} buy effort driving clean upward price expansion through thin ask liquidity"
+            "EXPANSIVE SELLING" -> "${if (effortRatio >= 1.3) "High" else "Initiative"} sell effort driving clean downward price breakdown through thin bid liquidity"
+            "THIN-ASK DRIFT" -> "Low taker volume delta lifting price through sparse overhead ask liquidity"
+            "THIN-BID DROP" -> "Low taker volume delta pressing price down through sparse bid liquidity"
+            else -> "Balanced two-way auction with no dominant taker aggression or structural absorption"
+        }
+
         return Card7OrderFlowRegimeState(
             activeRegime = regime,
             regimeColorHex = color,
+            regimeComment = regimeComment,
             effortVsResult = effortVsResult,
             flowEfficiencyLabel = flowEffLabel,
             directionalEfficiency = directionalEfficiency,

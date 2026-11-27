@@ -120,7 +120,7 @@ fun OiFlowRegimeCard(
                                 color = FormatUtils.parseColor(state.exitClassification.colorHex)
                             )
                             Text(
-                                text = "Violence: ${state.exitClassification.violenceScore}/100 (${state.exitClassification.confidencePct}%)",
+                                text = "Violence: ${state.exitClassification.violenceScore}/100 | Conf: ${state.exitClassification.confidencePct}%",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = FormatUtils.parseColor(state.exitClassification.colorHex)

@@ -1,16 +1,26 @@
 package com.siam.perpradar.data.network
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.util.Log
+import com.siam.perpradar.data.model.WsDebugTelemetry
 import com.siam.perpradar.data.model.WsKlineEvent
 import com.siam.perpradar.data.model.WsTradeEvent
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.*
+import java.text.SimpleDateFormat
+import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -38,6 +48,7 @@ class BinanceWebSocketManager(
     private var webSocket: WebSocket? = null
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val reqIdCounter = AtomicInteger(1)
+    private var reconnectJob: Job? = null
 
     private val activeStreams = ConcurrentHashMap.newKeySet<String>()
     private var currentSymbols = listOf<String>()
@@ -51,13 +62,73 @@ class BinanceWebSocketManager(
     private val _events = MutableSharedFlow<WsEvent>(extraBufferCapacity = 4096)
     val events: SharedFlow<WsEvent> = _events.asSharedFlow()
 
+    private val _telemetry = MutableStateFlow(WsDebugTelemetry())
+    val telemetry: StateFlow<WsDebugTelemetry> = _telemetry.asStateFlow()
+
     @Volatile var isConnected: Boolean = false
         private set
 
     fun getActiveStreams(): List<String> = activeStreams.toList()
 
-    fun connect() {
+    private fun logEvent(eventMsg: String) {
+        val timeStr = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+        val line = "[$timeStr] $eventMsg"
+        _telemetry.update { current ->
+            val updated = (current.recentEvents + line).takeLast(6)
+            current.copy(recentEvents = updated)
+        }
+    }
+
+    fun updateNetworkTransport(context: Context) {
+        val transport = runCatching {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            val activeNet = cm?.activeNetwork
+            val caps = if (activeNet != null) cm.getNetworkCapabilities(activeNet) else null
+            when {
+                caps == null -> "NONE / NO_INTERNET"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WIFI"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "CELLULAR"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "VPN"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ETHERNET"
+                else -> "OTHER"
+            }
+        }.getOrElse { "UNKNOWN" }
+        _telemetry.update { it.copy(activeNetworkTransport = transport) }
+    }
+
+    fun connect(context: Context? = null) {
+        reconnectJob?.cancel()
         if (webSocket != null) return
+
+        val nowMs = System.currentTimeMillis()
+        var transport = _telemetry.value.activeNetworkTransport
+        if (context != null) {
+            transport = runCatching {
+                val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                val activeNet = cm?.activeNetwork
+                val caps = if (activeNet != null) cm.getNetworkCapabilities(activeNet) else null
+                when {
+                    caps == null -> "NONE / NO_INTERNET"
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WIFI"
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "CELLULAR"
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "VPN"
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ETHERNET"
+                    else -> "OTHER"
+                }
+            }.getOrElse { "UNKNOWN" }
+        }
+
+        val newAttempt = _telemetry.value.attemptCount + 1
+        _telemetry.update {
+            it.copy(
+                lifecycleState = "CONNECTING",
+                attemptCount = newAttempt,
+                connectStartedAtMs = nowMs,
+                activeNetworkTransport = transport
+            )
+        }
+        logEvent("CONNECTING (attempt #$newAttempt, $transport)")
+
         val request = Request.Builder().url(WS_URL).build()
         webSocket = client.newWebSocket(request, createWebSocketListener())
     }
@@ -85,6 +156,8 @@ class BinanceWebSocketManager(
             sendPayload("SUBSCRIBE", toSubscribe)
             activeStreams.addAll(toSubscribe)
         }
+
+        _telemetry.update { it.copy(subscribedStreams = activeStreams.toList()) }
     }
 
     private fun sendPayload(method: String, streams: List<String>) {
@@ -99,6 +172,7 @@ class BinanceWebSocketManager(
         return object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 isConnected = true
+                val nowMs = System.currentTimeMillis()
                 _events.tryEmit(WsEvent.ConnectionStatus(true, "🟢 LIVE (Futures WS)"))
 
                 val desiredStreams = mutableSetOf<String>()
@@ -106,6 +180,18 @@ class BinanceWebSocketManager(
                     desiredStreams.add("${sym}@kline_${currentTimeframe}")
                     desiredStreams.add("${sym}@aggTrade")
                 }
+
+                _telemetry.update {
+                    it.copy(
+                        lifecycleState = if (desiredStreams.isNotEmpty()) "SUBSCRIBING" else "CONNECTED",
+                        lastHttpCode = response.code,
+                        lastConnectedAtMs = nowMs,
+                        attemptCount = 0,
+                        subscribedStreams = desiredStreams.toList()
+                    )
+                }
+                logEvent("OPEN_HANDSHAKE (HTTP ${response.code}) -> ${desiredStreams.size} streams")
+
                 if (desiredStreams.isNotEmpty()) {
                     activeStreams.clear()
                     activeStreams.addAll(desiredStreams)
@@ -119,17 +205,46 @@ class BinanceWebSocketManager(
                 }
             }
 
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                 isConnected = false
-                val reason = t.javaClass.simpleName
-                Log.e("PR_INGEST", "WS failure: ${t.message}", t)
-                _events.tryEmit(WsEvent.ConnectionStatus(false, "🔴 WS ERR: $reason"))
-                reconnectLater()
+                _telemetry.update {
+                    it.copy(
+                        lifecycleState = "CLOSING",
+                        lastCloseCode = code,
+                        lastCloseReason = reason
+                    )
+                }
+                logEvent("CLOSING ($code: $reason)")
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 isConnected = false
                 _events.tryEmit(WsEvent.ConnectionStatus(false, "🔴 CLOSED"))
+                _telemetry.update {
+                    it.copy(
+                        lifecycleState = "RECONNECT_BACKOFF",
+                        lastCloseCode = code,
+                        lastCloseReason = reason
+                    )
+                }
+                logEvent("CLOSED ($code: $reason) -> retry in 3s")
+                reconnectLater()
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                isConnected = false
+                val reasonStr = "${t.javaClass.simpleName}: ${t.message ?: ""}"
+                Log.e("PR_INGEST", "WS failure: ${t.message}", t)
+                _events.tryEmit(WsEvent.ConnectionStatus(false, "🔴 WS ERR: ${t.javaClass.simpleName}"))
+
+                _telemetry.update {
+                    it.copy(
+                        lifecycleState = "RECONNECT_BACKOFF",
+                        lastFailureReason = reasonStr,
+                        lastHttpCode = response?.code
+                    )
+                }
+                logEvent("FAILURE ($reasonStr) -> retry in 3s")
                 reconnectLater()
             }
         }
@@ -137,7 +252,21 @@ class BinanceWebSocketManager(
 
     private fun parseAndDispatchMessage(text: String) {
         if (text.contains("\"result\":null") || (text.contains("\"result\":") && text.contains("\"id\":"))) {
-            // Subscription ack, ignore without warning
+            try {
+                val root = json.parseToJsonElement(text).jsonObject
+                val ackId = root["id"]?.jsonPrimitive?.content?.toLongOrNull()
+                if (ackId != null) {
+                    _telemetry.update {
+                        it.copy(
+                            lifecycleState = "CONNECTED",
+                            lastAckId = ackId
+                        )
+                    }
+                    logEvent("CONNECTED (Binance ACK ID #$ackId)")
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
             return
         }
         try {
@@ -170,8 +299,12 @@ class BinanceWebSocketManager(
     }
 
     private fun reconnectLater() {
+        val oldWs = this.webSocket
         this.webSocket = null
-        scope.launch {
+        runCatching { oldWs?.close(1000, "Reconnecting") }
+
+        reconnectJob?.cancel()
+        reconnectJob = scope.launch {
             delay(3000)
             if (webSocket == null) {
                 connect()
@@ -180,9 +313,12 @@ class BinanceWebSocketManager(
     }
 
     fun disconnect() {
+        reconnectJob?.cancel()
         webSocket?.close(1000, "App closed")
         webSocket = null
         isConnected = false
         activeStreams.clear()
+        _telemetry.update { it.copy(lifecycleState = "IDLE") }
+        logEvent("DISCONNECTED")
     }
 }
