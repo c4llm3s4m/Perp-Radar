@@ -137,17 +137,20 @@ object PaperBotArenaEngine {
                     // Check Trailing Stop
                     var newHighWatermark = pos.highWatermarkPrice
                     var isTrailingHit = false
+                    val trailActivationPct = if (pos.stopLossPctUsed > 0) pos.stopLossPctUsed else 0.01
+                    val trailStopPct = if (pos.trailingStopPctUsed > 0) pos.trailingStopPctUsed else 0.008
+
                     if (pos.direction == "LONG") {
                         if (livePrice > newHighWatermark) newHighWatermark = livePrice
-                        if (newHighWatermark >= pos.entryPrice * (1.0 + profile.trailingActivationPct) &&
-                            livePrice <= newHighWatermark * (1.0 - profile.trailingStopPct)
+                        if (newHighWatermark >= pos.entryPrice * (1.0 + trailActivationPct) &&
+                            livePrice <= newHighWatermark * (1.0 - trailStopPct)
                         ) {
                             isTrailingHit = true
                         }
                     } else {
                         if (newHighWatermark == 0.0 || livePrice < newHighWatermark) newHighWatermark = livePrice
-                        if (newHighWatermark <= pos.entryPrice * (1.0 - profile.trailingActivationPct) &&
-                            livePrice >= newHighWatermark * (1.0 + profile.trailingStopPct)
+                        if (newHighWatermark <= pos.entryPrice * (1.0 - trailActivationPct) &&
+                            livePrice >= newHighWatermark * (1.0 + trailStopPct)
                         ) {
                             isTrailingHit = true
                         }
@@ -187,6 +190,7 @@ object PaperBotArenaEngine {
         timeframe: String,
         candleStartTime: Long,
         sessionCreatedAtMs: Long,
+        recentCandles: List<KlineCandle>,
         card3: Card3SmpeState,
         card6: Card6OiFlowRegimeState,
         card7: Card7OrderFlowRegimeState,
@@ -254,7 +258,7 @@ object PaperBotArenaEngine {
                 if (currentFlat && currentW3.equity > 10.0) {
                     val entryDirection = evaluateSignalEntry(botId, card3, card6, card7, card8)
                     if (entryDirection != null) {
-                        openPositionInternal(wallets[botId] ?: currentW3, profile, symbol, timeframe, entryDirection, livePrice, nowMs)
+                        openPositionInternal(wallets[botId] ?: currentW3, profile, symbol, timeframe, entryDirection, livePrice, nowMs, recentCandles)
                         needSave = true
                     }
                 }
@@ -319,17 +323,46 @@ object PaperBotArenaEngine {
         timeframe: String,
         direction: String,
         livePrice: Double,
-        nowMs: Long
+        nowMs: Long,
+        recentCandles: List<KlineCandle>
     ) {
-        val margin = wallet.equity * profile.equityAllocationPct
         val slippageFactor = 1.0 + (if (direction == "LONG") profile.slippageBps else -profile.slippageBps)
         val entryPrice = livePrice * slippageFactor
+
+        // Compute medianRangePct from last 14 closed candles
+        val closedCandles = recentCandles.dropLast(1).takeLast(14)
+        val ranges = closedCandles.map { c ->
+            if (c.close > 0) (c.high - c.low) / c.close else 0.008
+        }.sorted()
+        val medianRangePct = if (ranges.isNotEmpty()) ranges[ranges.size / 2].coerceIn(0.003, 0.025) else 0.008
+
+        // Compute dynamic stopLossPct from swing structure
+        val stopLossPct = if (direction == "LONG") {
+            val swingLow = recentCandles.takeLast(profile.swingLookbackBars).minOfOrNull { it.low } ?: livePrice
+            val rawSl = swingLow * (1.0 - 0.5 * medianRangePct)
+            ((entryPrice - rawSl) / entryPrice).coerceIn(0.0045, 0.0220)
+        } else {
+            val swingHigh = recentCandles.takeLast(profile.swingLookbackBars).maxOfOrNull { it.high } ?: livePrice
+            val rawSl = swingHigh * (1.0 + 0.5 * medianRangePct)
+            ((rawSl - entryPrice) / entryPrice).coerceIn(0.0045, 0.0220)
+        }
+
+        val takeProfitPct = stopLossPct * profile.rewardRiskMultiple
+        val trailingActivationPct = stopLossPct
+        val trailingStopPct = (0.75 * medianRangePct).coerceIn(0.0040, 0.0150)
+
+        // Risk-normalized position sizing
+        val roundTripFeeRate = profile.takerFeeRate * 2.0
+        val targetRiskUsd = wallet.equity * profile.riskPerTradePct
+        val rawNotional = targetRiskUsd / (stopLossPct + roundTripFeeRate)
+        val margin = (rawNotional / profile.leverage).coerceAtMost(wallet.equity * profile.maxMarginAllocationPct)
+
         val notionalValue = margin * profile.leverage
         val positionSize = notionalValue / entryPrice
         val fee = notionalValue * profile.takerFeeRate
 
-        val stopLossPrice = if (direction == "LONG") entryPrice * (1.0 - profile.stopLossPct) else entryPrice * (1.0 + profile.stopLossPct)
-        val takeProfitPrice = if (direction == "LONG") entryPrice * (1.0 + profile.takeProfitPct) else entryPrice * (1.0 - profile.takeProfitPct)
+        val stopLossPrice = if (direction == "LONG") entryPrice * (1.0 - stopLossPct) else entryPrice * (1.0 + stopLossPct)
+        val takeProfitPrice = if (direction == "LONG") entryPrice * (1.0 + takeProfitPct) else entryPrice * (1.0 - takeProfitPct)
         val liqPrice = if (direction == "LONG") entryPrice * (1.0 - (1.0 / profile.leverage) + 0.005) else entryPrice * (1.0 + (1.0 / profile.leverage) - 0.005)
 
         val newPos = PaperPosition(
@@ -347,6 +380,9 @@ object PaperBotArenaEngine {
             highWatermarkPrice = entryPrice,
             openedAtMs = nowMs,
             entryFeePaid = fee,
+            stopLossPctUsed = stopLossPct,
+            takeProfitPctUsed = takeProfitPct,
+            trailingStopPctUsed = trailingStopPct,
             liquidationPrice = liqPrice
         )
 

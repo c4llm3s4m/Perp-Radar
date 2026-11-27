@@ -253,8 +253,10 @@ private fun PositionRow(pos: PaperPosition) {
         }
 
         Column(horizontalAlignment = Alignment.End) {
+            val pnlSign = if (pos.unrealizedPnl >= 0) "+" else "-"
+            val pnlText = String.format(Locale.US, "%s$%.2f (%+.1f%%)", pnlSign, kotlin.math.abs(pos.unrealizedPnl), pos.unrealizedRoiPct)
             Text(
-                text = String.format(Locale.US, "%+$%.2f (%+.1f%%)", pos.unrealizedPnl, pos.unrealizedRoiPct),
+                text = pnlText,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 color = pnlColor

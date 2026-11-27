@@ -11,13 +11,12 @@ data class BotProfileConfig(
     val isEnabled: Boolean = true,
     val initialBalance: Double = 1000.0,
     val leverage: Double = 4.0,
-    val equityAllocationPct: Double = 0.25,
-    val takerFeeRate: Double = 0.0005, // 0.05%
-    val slippageBps: Double = 0.0002,   // 2 bps
-    val stopLossPct: Double,
-    val takeProfitPct: Double,
-    val trailingStopPct: Double,
-    val trailingActivationPct: Double,
+    val riskPerTradePct: Double = 0.02,        // 2.0% equity risked per stop-out
+    val maxMarginAllocationPct: Double = 0.30, // 30% max margin cap
+    val rewardRiskMultiple: Double,            // R:R ratio
+    val swingLookbackBars: Int,                // Structure lookback bars
+    val takerFeeRate: Double = 0.0005,         // 0.05%
+    val slippageBps: Double = 0.0002,           // 2 bps
     val maxHoldClosedBars: Int? = null
 ) {
     companion object {
@@ -27,30 +26,24 @@ data class BotProfileConfig(
                 botName = "Alpha Momentum",
                 description = "High-confidence consensus continuation trend trader",
                 colorHex = "#10B981",
-                stopLossPct = 0.012,        // 1.2%
-                takeProfitPct = 0.025,      // 2.5%
-                trailingStopPct = 0.010,    // 1.0%
-                trailingActivationPct = 0.010 // 1.0%
+                rewardRiskMultiple = 2.4,
+                swingLookbackBars = 5
             ),
             BotProfileConfig(
                 botId = "TRAP_REVERSAL",
                 botName = "Trap Reversal",
                 description = "Order flow trap & active defense mean-reversion trader",
                 colorHex = "#3B82F6",
-                stopLossPct = 0.008,        // 0.8%
-                takeProfitPct = 0.018,      // 1.8%
-                trailingStopPct = 0.007,    // 0.7%
-                trailingActivationPct = 0.007 // 0.7%
+                rewardRiskMultiple = 2.0,
+                swingLookbackBars = 4
             ),
             BotProfileConfig(
                 botId = "SQUEEZE_HUNTER",
                 botName = "Squeeze Hunter",
                 description = "High-volume squeeze & liquidation cascade momentum scalper",
                 colorHex = "#F59E0B",
-                stopLossPct = 0.010,        // 1.0%
-                takeProfitPct = 0.022,      // 2.2%
-                trailingStopPct = 0.008,    // 0.8%
-                trailingActivationPct = 0.008, // 0.8%
+                rewardRiskMultiple = 2.2,
+                swingLookbackBars = 4,
                 maxHoldClosedBars = 6
             ),
             BotProfileConfig(
@@ -58,10 +51,8 @@ data class BotProfileConfig(
                 botName = "SMPE Long",
                 description = "Long-Only institutional capital & sponsored rally buyer",
                 colorHex = "#8B5CF6",
-                stopLossPct = 0.015,        // 1.5%
-                takeProfitPct = 0.030,      // 3.0%
-                trailingStopPct = 0.011,    // 1.1%
-                trailingActivationPct = 0.012 // 1.2%
+                rewardRiskMultiple = 2.6,
+                swingLookbackBars = 6
             )
         )
     }
@@ -84,6 +75,9 @@ data class PaperPosition(
     val openedAtMs: Long,
     val entryTimeframeBarCount: Int = 0,
     val entryFeePaid: Double = 0.0,
+    val stopLossPctUsed: Double = 0.0,
+    val takeProfitPctUsed: Double = 0.0,
+    val trailingStopPctUsed: Double = 0.0,
     val realizedFundingFees: Double = 0.0,
     val liquidationPrice: Double = 0.0,
     val unrealizedPnl: Double = 0.0,

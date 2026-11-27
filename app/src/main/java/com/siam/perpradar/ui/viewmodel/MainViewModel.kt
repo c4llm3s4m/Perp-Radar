@@ -313,6 +313,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                         timeframe = event.interval,
                                         candleStartTime = kData.startTime,
                                         sessionCreatedAtMs = session.createdAtMs,
+                                        recentCandles = session.klines,
                                         card3 = c3,
                                         card6 = c6,
                                         card7 = c7,
@@ -420,12 +421,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val sym = symbol.trim().uppercase()
         val session = sessions.getOrPut(sym) { SymbolSession(sym) }
 
+        // Binance /futures/data/* analytics endpoints require minimum period "5m"
+        val dataPeriod = if (timeframe.equals("1m", ignoreCase = true)) "5m" else timeframe
+
         val prem = runCatching { fetcher.fetchPremiumIndex(sym) }.getOrNull()
-        val oiHist = runCatching { fetcher.fetchOpenInterestHist(sym, timeframe) }.getOrNull() ?: emptyList()
-        val takerLs = runCatching { fetcher.fetchTakerLongShortRatio(sym, timeframe) }.getOrNull() ?: emptyList()
-        val globalLs = runCatching { fetcher.fetchGlobalLongShortAccountRatio(sym, timeframe) }.getOrNull() ?: emptyList()
-        val topAcc = runCatching { fetcher.fetchTopTraderAccountRatio(sym, timeframe) }.getOrNull() ?: emptyList()
-        val topPos = runCatching { fetcher.fetchTopTraderPositionRatio(sym, timeframe) }.getOrNull() ?: emptyList()
+        val oiHist = runCatching { fetcher.fetchOpenInterestHist(sym, dataPeriod) }.getOrNull() ?: emptyList()
+        val takerLs = runCatching { fetcher.fetchTakerLongShortRatio(sym, dataPeriod) }.getOrNull() ?: emptyList()
+        val globalLs = runCatching { fetcher.fetchGlobalLongShortAccountRatio(sym, dataPeriod) }.getOrNull() ?: emptyList()
+        val topAcc = runCatching { fetcher.fetchTopTraderAccountRatio(sym, dataPeriod) }.getOrNull() ?: emptyList()
+        val topPos = runCatching { fetcher.fetchTopTraderPositionRatio(sym, dataPeriod) }.getOrNull() ?: emptyList()
         val klines = runCatching { fetcher.fetchKlines(sym, timeframe) }.getOrNull() ?: emptyList()
 
         if (prem != null) session.premiumIndex = prem
@@ -649,14 +653,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Card 4 calculation
     private fun computeCard4State(session: SymbolSession): Card4OpenInterestState {
         val oiList = session.openInterestHist
-        val latest = oiList.lastOrNull()
-        val totalContracts = latest?.oiContractsDouble ?: 0.0
-        val totalNotional = if ((latest?.oiNotionalDouble ?: 0.0) > 0) {
-            latest!!.oiNotionalDouble
+        val latestHist = oiList.lastOrNull()
+        val latestSnapOi = session.getSnapshotList().lastOrNull()?.openInterest ?: 0.0
+
+        val totalContracts = if ((latestHist?.oiContractsDouble ?: 0.0) > 0) {
+            latestHist!!.oiContractsDouble
+        } else {
+            latestSnapOi
+        }
+
+        val totalNotional = if ((latestHist?.oiNotionalDouble ?: 0.0) > 0) {
+            latestHist!!.oiNotionalDouble
         } else {
             totalContracts * session.livePrice
         }
-        val points = oiList.takeLast(50).map { it.oiContractsDouble }
+
+        val points = if (oiList.isNotEmpty()) {
+            oiList.takeLast(50).map { it.oiContractsDouble }
+        } else {
+            session.getSnapshotList().takeLast(50).map { it.openInterest }
+        }
 
         return Card4OpenInterestState(
             totalOiContracts = totalContracts,
