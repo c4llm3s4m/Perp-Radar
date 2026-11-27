@@ -44,6 +44,7 @@ data class MainUiState(
     val card7State: Card7OrderFlowRegimeState = Card7OrderFlowRegimeState(),
     val card8State: Card8FlowConsensusState = Card8FlowConsensusState(),
     val card9State: Card9CvdState = Card9CvdState(),
+    val card10State: Card10BotArenaState = Card10BotArenaState(),
     val aggTradeCount: Long = 0L,
     val klineCount: Long = 0L,
     val lastTickAgeMs: Long = 0L,
@@ -94,6 +95,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         loadedWatchlist.forEach { item ->
             sessions.getOrPut(item.symbol.uppercase()) { SymbolSession(item.symbol.uppercase()) }
         }
+
+        // Initialize Paper Bot Arena Engine
+        PaperBotArenaEngine.init(application)
 
         // Connect WebSocket and listen for events
         wsManager.connect(getApplication())
@@ -188,6 +192,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             val age = if (wsManager.lastTickMs > 0) (now - wsManager.lastTickMs).coerceAtLeast(0L) else 0L
                             scheduleFastPriceEmission(session.livePrice, wsManager.totalAggTradesReceived.get(), wsManager.totalKlinesReceived.get(), age)
                         }
+                        PaperBotArenaEngine.onTick(
+                            symbol = event.symbol,
+                            livePrice = session.livePrice,
+                            fundingRatePct = (session.premiumIndex?.fundingRateDouble ?: 0.0) * 100.0,
+                            nowMs = System.currentTimeMillis()
+                        )
                         scheduleThrottledEmission()
                     }
                     is WsEvent.Kline -> {
@@ -228,6 +238,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 )
                                 session.addFlowSnapshot(flowSnap)
                             }
+
+                            PaperBotArenaEngine.onTick(
+                                symbol = event.symbol,
+                                livePrice = session.livePrice,
+                                fundingRatePct = (session.premiumIndex?.fundingRateDouble ?: 0.0) * 100.0,
+                                nowMs = System.currentTimeMillis()
+                            )
 
                             // Deduplicated Closed Wyckoff Window Commit
                             if (kData.isClosed) {
@@ -284,6 +301,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                     if (totalVol > 0) {
                                         session.addVolumeHistory(totalVol)
                                     }
+
+                                    // Bot Arena closed candle signal evaluation
+                                    val c3 = SmpeEngine.computeState(session)
+                                    val c6 = OiFlowRegimeEngine.computeState(session, event.interval)
+                                    val c7 = OrderFlowWyckoffEngine.computeState(session, event.interval)
+                                    val c8 = FlowConsensusEngine.computeState(session, c3, c6, c7)
+
+                                    PaperBotArenaEngine.onClosedCandle(
+                                        symbol = event.symbol,
+                                        timeframe = event.interval,
+                                        candleStartTime = kData.startTime,
+                                        sessionCreatedAtMs = session.createdAtMs,
+                                        card3 = c3,
+                                        card6 = c6,
+                                        card7 = c7,
+                                        card8 = c8,
+                                        livePrice = session.livePrice
+                                    )
                                 }
                             }
                         }
@@ -341,6 +376,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         val now = System.currentTimeMillis()
         val age = if (wsManager.lastTickMs > 0) (now - wsManager.lastTickMs).coerceAtLeast(0L) else 0L
+        val card10 = PaperBotArenaEngine.getArenaState()
 
         _uiState.update {
             it.copy(
@@ -354,6 +390,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 card7State = card7,
                 card8State = card8,
                 card9State = card9,
+                card10State = card10,
                 aggTradeCount = wsManager.totalAggTradesReceived.get(),
                 klineCount = wsManager.totalKlinesReceived.get(),
                 lastTickAgeMs = age
@@ -810,6 +847,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         startRestPollingLoop()
     }
 
+    fun toggleBotArena() {
+        PaperBotArenaEngine.toggleArena()
+        recalculateActiveSymbolState()
+    }
+
+    fun resetBotArena() {
+        PaperBotArenaEngine.resetArena()
+        recalculateActiveSymbolState()
+    }
+
     fun exportAiReport(): String {
         val activeSym = _uiState.value.activeSymbol
         val session = sessions[activeSym] ?: SymbolSession(activeSym)
@@ -829,6 +876,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             card7 = _uiState.value.card7State,
             card8 = _uiState.value.card8State,
             card9 = _uiState.value.card9State,
+            card10 = _uiState.value.card10State,
             watchlistTtl = ttlStr
         )
     }
@@ -851,6 +899,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             card7 = _uiState.value.card7State,
             card8 = _uiState.value.card8State,
             card9 = _uiState.value.card9State,
+            card10 = _uiState.value.card10State,
             watchlistTtl = activeTtl
         )
     }

@@ -277,6 +277,13 @@ fun PerpRadarAppScreen(viewModel: MainViewModel) {
                             onMoveUp = { viewModel.reorderCard(9, true) },
                             onMoveDown = { viewModel.reorderCard(9, false) }
                         )
+                        10 -> BotArenaCard(
+                            state = uiState.card10State,
+                            onToggleArena = { viewModel.toggleBotArena() },
+                            onResetArena = { viewModel.resetBotArena() },
+                            onMoveUp = { viewModel.reorderCard(10, true) },
+                            onMoveDown = { viewModel.reorderCard(10, false) }
+                        )
                     }
                 }
             }

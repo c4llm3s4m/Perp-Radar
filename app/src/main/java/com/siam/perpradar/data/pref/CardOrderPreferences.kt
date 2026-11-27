@@ -15,13 +15,15 @@ class CardOrderPreferences(context: Context) {
         const val KEY_CONNECTION_MODE = "connection_mode_v1"
         const val KEY_WATCHLIST = "watchlist_v1"
 
-        val DEFAULT_CARD_ORDER = listOf(1, 2, 3, 4, 5, 6, 7, 8, 9)
+        val DEFAULT_CARD_ORDER = listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
     }
 
     fun getCardOrder(): List<Int> {
         val str = prefs.getString(KEY_CARD_ORDER, null) ?: return DEFAULT_CARD_ORDER
-        val parsed = str.split(",").mapNotNull { it.trim().toIntOrNull() }
-        return if (parsed.isNotEmpty()) parsed else DEFAULT_CARD_ORDER
+        val parsed = str.split(",").mapNotNull { it.trim().toIntOrNull() }.toMutableList()
+        if (parsed.isEmpty()) return DEFAULT_CARD_ORDER
+        if (!parsed.contains(10)) parsed.add(10)
+        return parsed
     }
 
     fun saveCardOrder(order: List<Int>) {

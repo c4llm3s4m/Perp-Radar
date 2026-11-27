@@ -24,6 +24,7 @@ object TelemetryExporter {
         card7: Card7OrderFlowRegimeState,
         card8: Card8FlowConsensusState,
         card9: Card9CvdState = Card9CvdState(),
+        card10: Card10BotArenaState = Card10BotArenaState(),
         watchlistTtl: String = "Active"
     ): String {
         val now = Date()
@@ -136,9 +137,31 @@ object TelemetryExporter {
         sb.appendLine("  CVD Trend             : ${if (card9.isTrendingUp) "BULLISH (UPTREND ↑)" else "BEARISH (DOWNTREND ↓)"}")
         sb.appendLine("  Data Points Count     : ${card9.cvdPoints.size}")
         sb.appendLine()
+        sb.appendLine("10. PAPER TRADING BOT ARENA & LEADERBOARD")
+        sb.appendLine("  Arena Status          : ${if (card10.isArenaRunning) "RUNNING" else "PAUSED"}")
+        sb.appendLine("  Active Bots Count     : ${card10.wallets.size}")
+        sb.appendLine("  Active Positions Count: ${card10.wallets.values.sumOf { it.openPositions.size }}")
+        card10.wallets.values.sortedByDescending { it.equity }.forEach { w ->
+            val roi = ((w.equity - 1000.0) / 1000.0) * 100.0
+            sb.appendLine("  - Bot ${w.botId} | Equity: \$${String.format(Locale.US, "%.2f", w.equity)} | ROI: ${String.format(Locale.US, "%+.2f%%", roi)} | Wins: ${w.winCount} | Losses: ${w.lossCount}")
+        }
+        sb.appendLine()
         sb.appendLine("================================================================================")
         sb.appendLine("                      EMBEDDED TIME-SERIES CSV APPENDIX                         ")
         sb.appendLine("================================================================================")
+        sb.appendLine("--- PAPER_BOT_LEADERBOARD_CSV ---")
+        sb.appendLine("botId,equity,balance,roiPct,winCount,lossCount,totalFeesPaid")
+        card10.wallets.values.sortedByDescending { it.equity }.forEach { w ->
+            val roi = ((w.equity - 1000.0) / 1000.0) * 100.0
+            sb.appendLine("${w.botId},${w.equity},${w.balance},$roi,${w.winCount},${w.lossCount},${w.totalFeesPaid}")
+        }
+        sb.appendLine()
+        sb.appendLine("--- PAPER_BOT_TRADE_JOURNAL_CSV ---")
+        sb.appendLine("id,botId,symbol,timeframe,direction,entryPrice,exitPrice,netPnl,roiPct,feesPaid,exitReason,openedAtMs,closedAtMs")
+        card10.recentTrades.forEach { trd ->
+            sb.appendLine("${trd.id},${trd.botId},${trd.symbol},${trd.timeframe},${trd.direction},${trd.entryPrice},${trd.exitPrice},${trd.netPnl},${trd.roiPct},${trd.feesPaid},${trd.exitReason},${trd.openedAtMs},${trd.closedAtMs}")
+        }
+        sb.appendLine()
         sb.appendLine("--- CLOSED_ORDER_FLOW_WINDOWS_CSV ---")
         sb.appendLine("timestampMs,regime,effortRatio,flowEfficiency,directionalEfficiency,deltaPct,priceDeltaPct")
         val tfBuffer = session.getTfWindowSnapshots(interval)
@@ -183,6 +206,7 @@ object TelemetryExporter {
         card7: Card7OrderFlowRegimeState,
         card8: Card8FlowConsensusState,
         card9: Card9CvdState,
+        card10: Card10BotArenaState = Card10BotArenaState(),
         watchlistTtl: String
     ): String {
         val sb = StringBuilder()
@@ -583,6 +607,20 @@ object TelemetryExporter {
             "CVD_t = sum(takerBuyBaseVolume - takerSellBaseVolume) across candles",
             "latestCvd=${String.format(Locale.US, "%+.2f", card9.latestCvd)}, isTrendingUp=${card9.isTrendingUp}",
             "Cumulative sum of net taker volume delta across active session timeline."
+        )
+
+        // 11. CARD 10 — BOT ARENA
+        val topBot = card10.wallets.values.maxByOrNull { it.equity }
+        val topBotRoi = if (topBot != null) ((topBot.equity - 1000.0) / 1000.0) * 100.0 else 0.0
+        row(
+            "CARD 10 — BOT ARENA",
+            "Leaderboard Leader",
+            topBot?.botId ?: "NONE",
+            if (topBotRoi >= 0) "PROFITABLE" else "DRAWDOWN",
+            "4 competing bot profiles executing paper orders on live stream",
+            "PaperBotArenaEngine.getArenaState()",
+            "leader=${topBot?.botId}, equity=\$${String.format(Locale.US, "%.2f", topBot?.equity ?: 1000.0)}, roi=${String.format(Locale.US, "%+.2f%%", topBotRoi)}",
+            "Forward-testing multi-strategy execution framework."
         )
 
         // Leave one blank line after diagnostic audit table

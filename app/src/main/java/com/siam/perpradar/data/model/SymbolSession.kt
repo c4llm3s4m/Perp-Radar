@@ -1,6 +1,7 @@
 package com.siam.perpradar.data.model
 
 class SymbolSession(val symbol: String) {
+    val createdAtMs: Long = System.currentTimeMillis()
     val snapshotBuffer = ArrayDeque<FlowSnapshot>()
     val tradeSnapshotBuffer = ArrayDeque<TradeSnapshot>()
     val smartMoneySnapshotBuffer = ArrayDeque<SmartMoneySnapshot>()
