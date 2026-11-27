@@ -25,7 +25,7 @@ object TelemetryExporter {
         card8: Card8FlowConsensusState,
         card9: Card9CvdState = Card9CvdState(),
         card10: Card10BotArenaState = Card10BotArenaState(),
-        watchlistTtl: String = "Active"
+        watchlistMode: String = "Persistent (Manual)"
     ): String {
         val now = Date()
         val utcFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss 'UTC'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
@@ -43,7 +43,7 @@ object TelemetryExporter {
         sb.appendLine("  Export Timestamp (UTC): ${utcFormat.format(now)}")
         sb.appendLine("  Export Timestamp (Loc): ${locFormat.format(now)}")
         sb.appendLine("  Connection Mode       : ${connectionMode.label}")
-        sb.appendLine("  Watchlist TTL         : $watchlistTtl")
+        sb.appendLine("  Watchlist Mode        : $watchlistMode")
         sb.appendLine()
         sb.appendLine("2. PRICE & REAL-TIME SUMMARY")
         sb.appendLine("  Real-Time Live Price  : ${formatPriceVal(session.livePrice)}")
@@ -207,7 +207,7 @@ object TelemetryExporter {
         card8: Card8FlowConsensusState,
         card9: Card9CvdState,
         card10: Card10BotArenaState = Card10BotArenaState(),
-        watchlistTtl: String
+        watchlistMode: String = "PERSISTENT"
     ): String {
         val sb = StringBuilder()
         sb.appendLine("--- DIAGNOSTIC_FLAG_AUDIT ---")
@@ -246,13 +246,13 @@ object TelemetryExporter {
         )
         row(
             "HEADER & CONTEXT",
-            "Watchlist TTL",
-            watchlistTtl,
-            "ACTIVE",
-            "24h rolling TTL window",
-            "expiresAtMs - nowMs",
-            "remMs > 0",
-            "Contract remaining time before automated rotation."
+            "Watchlist Mode",
+            watchlistMode,
+            "PERSISTENT",
+            "Permanent watchlist persistence (Manual removal)",
+            "watchlist.contains(symbol)",
+            "TRUE",
+            "Saved watchlist symbols persist permanently until manually removed by user."
         )
         row(
             "HEADER & CONTEXT",

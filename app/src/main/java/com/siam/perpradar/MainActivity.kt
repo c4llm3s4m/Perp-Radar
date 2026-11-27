@@ -99,7 +99,7 @@ fun PerpRadarAppScreen(viewModel: MainViewModel) {
                 .padding(innerPadding)
                 .padding(horizontal = 12.dp)
         ) {
-            // Watchlist Bar with TTL Countdown
+            // Watchlist Bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -116,14 +116,13 @@ fun PerpRadarAppScreen(viewModel: MainViewModel) {
                         label = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(item.symbol, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("(${item.formattedTtl()})", fontSize = 9.sp, color = GrayText)
-                                if (isSelected && uiState.watchlist.size > 1) {
-                                    Spacer(modifier = Modifier.width(4.dp))
+                                if (uiState.watchlist.size > 1) {
+                                    Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         "✕",
-                                        fontSize = 10.sp,
+                                        fontSize = 11.sp,
                                         color = CoralNegative,
+                                        fontWeight = FontWeight.Bold,
                                         modifier = Modifier
                                             .padding(start = 2.dp)
                                             .clickable { viewModel.removeSymbolFromWatchlist(item.symbol) }

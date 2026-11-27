@@ -83,6 +83,7 @@ data class PaperPosition(
     val highWatermarkPrice: Double,
     val openedAtMs: Long,
     val entryTimeframeBarCount: Int = 0,
+    val entryFeePaid: Double = 0.0,
     val realizedFundingFees: Double = 0.0,
     val liquidationPrice: Double = 0.0,
     val unrealizedPnl: Double = 0.0,

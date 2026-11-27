@@ -52,11 +52,10 @@ class CardOrderPreferences(context: Context) {
         val raw = prefs.getString(KEY_WATCHLIST, null)
         val now = System.currentTimeMillis()
         if (raw.isNullOrBlank()) {
-            // Default watchlist with 3 symbols
             val defaultList = listOf(
-                WatchlistItem("BTCUSDT", now, now + 86_400_000L),
-                WatchlistItem("ETHUSDT", now, now + 86_400_000L),
-                WatchlistItem("SOLUSDT", now, now + 86_400_000L)
+                WatchlistItem("BTCUSDT", now),
+                WatchlistItem("ETHUSDT", now),
+                WatchlistItem("SOLUSDT", now)
             )
             saveWatchlist(defaultList)
             return defaultList
@@ -64,20 +63,17 @@ class CardOrderPreferences(context: Context) {
 
         val items = raw.split(";").mapNotNull { chunk ->
             val parts = chunk.split("|")
-            if (parts.size >= 3) {
-                val sym = parts[0].uppercase()
-                val created = parts[1].toLongOrNull() ?: now
-                val expires = parts[2].toLongOrNull() ?: (created + 86_400_000L)
-                WatchlistItem(sym, created, expires)
+            if (parts.isNotEmpty() && parts[0].isNotBlank()) {
+                val sym = parts[0].trim().uppercase()
+                val created = parts.getOrNull(1)?.toLongOrNull() ?: now
+                WatchlistItem(sym, created)
             } else null
         }
 
-        // Filter out expired items
-        val validItems = items.filter { !it.isExpired(now) }
-        return if (validItems.isNotEmpty()) {
-            validItems
+        return if (items.isNotEmpty()) {
+            items
         } else {
-            val defaultList = listOf(WatchlistItem("BTCUSDT", now, now + 86_400_000L))
+            val defaultList = listOf(WatchlistItem("BTCUSDT", now))
             saveWatchlist(defaultList)
             defaultList
         }

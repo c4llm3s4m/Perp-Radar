@@ -217,6 +217,8 @@ object PaperBotArenaEngine {
 
                     if (profile.maxHoldClosedBars != null && updatedBars >= profile.maxHoldClosedBars) {
                         exitReason = "MAX_HOLD_BARS"
+                    } else if (pos.botId == "SMPE_SPONSORED_LONG" && card3.regimeLabel in listOf("DISTRIBUTION", "ABANDONMENT")) {
+                        exitReason = "SIGNAL_EMERGENCY_EXIT"
                     } else if (pos.direction == "LONG") {
                         if (card7.activeRegime in listOf("LONG TRAP", "ASK ABSORPTION") ||
                             card7.momentumLabel.contains("EXHAUSTING") ||
@@ -274,8 +276,14 @@ object PaperBotArenaEngine {
         return when (botId) {
             "ALPHA_MOMENTUM" -> {
                 when {
-                    card8.consensusState == "STRONG BULLISH CONTINUATION" && card8.confidencePct >= 75 && card8.tradeConviction == "HIGH" && card8.marketState.riskLevel != "EXTREME" -> "LONG"
-                    card8.consensusState == "STRONG BEARISH CONTINUATION" && card8.confidencePct >= 75 && card8.tradeConviction == "HIGH" && card8.marketState.riskLevel != "EXTREME" -> "SHORT"
+                    (card8.consensusState == "STRONG BULLISH CONTINUATION" ||
+                     (card8.intentState == "INITIATIVE BUYING (UNCONFIRMED)" && card8.invVsFlowLabel == "CONFIRMED EXPANSION")) &&
+                    card8.confidencePct >= 75 && card8.tradeConviction == "HIGH" && card8.marketState.riskLevel != "EXTREME" -> "LONG"
+
+                    (card8.consensusState == "STRONG BEARISH CONTINUATION" ||
+                     (card8.intentState == "INITIATIVE SHORTING (UNCONFIRMED)" && card8.invVsFlowLabel == "CONFIRMED DISTRIBUTION")) &&
+                    card8.confidencePct >= 75 && card8.tradeConviction == "HIGH" && card8.marketState.riskLevel != "EXTREME" -> "SHORT"
+
                     else -> null
                 }
             }
@@ -295,7 +303,7 @@ object PaperBotArenaEngine {
             }
             "SMPE_SPONSORED_LONG" -> {
                 if (card3.regimeLabel in listOf("SPONSORED_RALLY", "ACCUMULATION") && card3.capitalRatio >= 1.5 &&
-                    (card8.debugState.isSmpeOverride || card8.invVsFlowLabel == "PROFIT TAKING INSIDE BULLISH CAMPAIGN" || (card8.mechanicsBias == "BULLISH" && card8.confidencePct >= 65))
+                    (card8.debugState.isSmpeOverride || card8.invVsFlowLabel == "PROFIT TAKING INSIDE BULLISH CAMPAIGN" || card7.activeRegime in listOf("BID ABSORPTION", "SHORT TRAP"))
                 ) {
                     "LONG"
                 } else null
@@ -338,6 +346,7 @@ object PaperBotArenaEngine {
             takeProfitPrice = takeProfitPrice,
             highWatermarkPrice = entryPrice,
             openedAtMs = nowMs,
+            entryFeePaid = fee,
             liquidationPrice = liqPrice
         )
 
@@ -370,7 +379,8 @@ object PaperBotArenaEngine {
             (pos.entryPrice - cleanExitPrice) * pos.positionSize
         }
 
-        val netPnl = grossPnl - exitFee - pos.realizedFundingFees
+        val roundTripFees = pos.entryFeePaid + exitFee + pos.realizedFundingFees
+        val netPnl = grossPnl - roundTripFees
         val roiPct = (netPnl / pos.margin) * 100.0
 
         val closedTrade = ClosedPaperTrade(
@@ -386,14 +396,15 @@ object PaperBotArenaEngine {
             grossPnl = grossPnl,
             netPnl = netPnl,
             roiPct = roiPct,
-            feesPaid = exitFee,
+            feesPaid = roundTripFees,
             exitReason = exitReason,
             openedAtMs = pos.openedAtMs,
             closedAtMs = nowMs
         )
 
         val isWin = netPnl > 0
-        val newBalance = wallet.balance + netPnl
+        val balanceDelta = grossPnl - exitFee
+        val newBalance = wallet.balance + balanceDelta
         val updatedOpen = wallet.openPositions.filter { it.id != pos.id }
         val updatedClosed = (listOf(closedTrade) + wallet.closedTrades).take(50)
 

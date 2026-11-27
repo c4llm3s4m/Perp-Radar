@@ -860,8 +860,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun exportAiReport(): String {
         val activeSym = _uiState.value.activeSymbol
         val session = sessions[activeSym] ?: SymbolSession(activeSym)
-        val activeItem = _uiState.value.watchlist.find { it.symbol.equals(activeSym, ignoreCase = true) }
-        val ttlStr = activeItem?.formattedTtl() ?: "Active"
         return TelemetryExporter.generateAiTextReport(
             symbol = activeSym,
             interval = _uiState.value.activeTimeframe,
@@ -877,14 +875,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             card8 = _uiState.value.card8State,
             card9 = _uiState.value.card9State,
             card10 = _uiState.value.card10State,
-            watchlistTtl = ttlStr
+            watchlistMode = "Persistent (Manual)"
         )
     }
 
     fun exportCsvData(): String {
         val activeSym = _uiState.value.activeSymbol
         val session = sessions[activeSym] ?: SymbolSession(activeSym)
-        val activeTtl = _uiState.value.watchlist.firstOrNull { it.symbol.equals(activeSym, ignoreCase = true) }?.formattedTtl() ?: "N/A"
         return TelemetryExporter.generateCsvExport(
             symbol = activeSym,
             interval = _uiState.value.activeTimeframe,
@@ -900,7 +897,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             card8 = _uiState.value.card8State,
             card9 = _uiState.value.card9State,
             card10 = _uiState.value.card10State,
-            watchlistTtl = activeTtl
+            watchlistMode = "PERSISTENT"
         )
     }
 
