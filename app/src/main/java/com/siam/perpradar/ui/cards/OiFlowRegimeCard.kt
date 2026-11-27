@@ -96,6 +96,46 @@ fun OiFlowRegimeCard(
             Spacer(modifier = Modifier.height(6.dp))
             Text(state.description, fontSize = 11.sp, color = Color.LightGray)
 
+            if (state.exitClassification.isApplicable) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            FormatUtils.parseColor(state.exitClassification.colorHex).copy(alpha = 0.15f),
+                            shape = RoundedCornerShape(6.dp)
+                        )
+                        .padding(8.dp)
+                ) {
+                    Column {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "EXIT CLASSIFICATION: ${state.exitClassification.classification}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = FormatUtils.parseColor(state.exitClassification.colorHex)
+                            )
+                            Text(
+                                text = "Violence: ${state.exitClassification.violenceScore}/100 (${state.exitClassification.confidencePct}%)",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = FormatUtils.parseColor(state.exitClassification.colorHex)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = state.exitClassification.narrative,
+                            fontSize = 10.sp,
+                            color = Color.LightGray
+                        )
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(8.dp))
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -107,16 +147,26 @@ fun OiFlowRegimeCard(
             // Expandable Debug Drawer
             val pMargin = kotlin.math.abs(state.debugState.priceDeltaPct) - state.debugState.priceThresholdPct
             val oiMargin = kotlin.math.abs(state.debugState.oiDeltaPct) - state.debugState.oiThresholdPct
+
+            val drawerLines = mutableListOf(
+                "Anchor Age        : ${state.debugState.anchorAgeMs} ms",
+                "OI Gate           : 0.25% | Current: ${String.format(java.util.Locale.US, "%.4f%%", kotlin.math.abs(state.debugState.oiDeltaPct))} | Distance: ${String.format(java.util.Locale.US, "%+.4f%%", oiMargin)}",
+                "Price Gate        : 0.15% | Current: ${String.format(java.util.Locale.US, "%.4f%%", kotlin.math.abs(state.debugState.priceDeltaPct))} | Distance: ${String.format(java.util.Locale.US, "%+.4f%%", pMargin)}",
+                "Leverage Env      : ${state.leverageEnvironment} (Score: ${state.leverageScore}/100 | OI Pctile50: ${String.format(java.util.Locale.US, "%.1f%%", state.oiPercentile50)})",
+                "Snapshot Buffer Sz: ${state.debugState.snapshotBufferSize}"
+            )
+
+            if (state.exitClassification.isApplicable) {
+                drawerLines.add("--- LAYER 2 EXIT VIOLENCE DIAGNOSTICS ---")
+                drawerLines.add("Classification    : ${state.exitClassification.classification} (Violence: ${state.exitClassification.violenceScore}/100 | Conf: ${state.exitClassification.confidencePct}%)")
+                drawerLines.add("Score Breakdown   : ${state.exitClassification.scoreBreakdown.joinToString(" | ")}")
+                drawerLines.add("Support Conditions: ${state.exitClassification.supportingConditions.joinToString(" | ")}")
+            }
+
             DebugDrawer(
                 isExpanded = isDebugExpanded,
                 title = "CARD 6 DIAGNOSTICS",
-                lines = listOf(
-                    "Anchor Age        : ${state.debugState.anchorAgeMs} ms",
-                    "OI Gate           : 0.25% | Current: ${String.format(java.util.Locale.US, "%.4f%%", kotlin.math.abs(state.debugState.oiDeltaPct))} | Distance: ${String.format(java.util.Locale.US, "%+.4f%%", oiMargin)}",
-                    "Price Gate        : 0.15% | Current: ${String.format(java.util.Locale.US, "%.4f%%", kotlin.math.abs(state.debugState.priceDeltaPct))} | Distance: ${String.format(java.util.Locale.US, "%+.4f%%", pMargin)}",
-                    "Leverage Env      : ${state.leverageEnvironment} (Score: ${state.leverageScore}/100 | OI Pctile50: ${String.format(java.util.Locale.US, "%.1f%%", state.oiPercentile50)})",
-                    "Snapshot Buffer Sz: ${state.debugState.snapshotBufferSize}"
-                )
+                lines = drawerLines
             )
         }
     }

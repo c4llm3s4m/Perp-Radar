@@ -90,6 +90,10 @@ object TelemetryExporter {
         sb.appendLine("  Mechanics             : ${card6.description}")
         sb.appendLine("  Strength Level        : ${card6.strengthLevel}")
         sb.appendLine("  Leverage Environment  : ${card6.leverageEnvironment} (Score: ${card6.leverageScore}/100 | OI Pctile50: ${String.format(Locale.US, "%.1f%%", card6.oiPercentile50)})")
+        if (card6.exitClassification.isApplicable) {
+            sb.appendLine("  Exit Classification   : ${card6.exitClassification.classification} (${card6.exitClassification.confidencePct}% | Violence: ${card6.exitClassification.violenceScore}/100)")
+            sb.appendLine("  Exit Narrative        : ${card6.exitClassification.narrative}")
+        }
         sb.appendLine("  CVD Confirmation      : ${card6.cvdConfirmation}")
         sb.appendLine("  Window Price Delta %  : ${String.format(Locale.US, "%+.2f%%", card6.windowPriceDeltaPct)}")
         sb.appendLine("  OI Delta (Contracts)  : ${String.format(Locale.US, "%+.2f", card6.oiDeltaContracts)} (${String.format(Locale.US, "%+.2f%%", card6.oiDeltaPercent)})")
@@ -437,6 +441,20 @@ object TelemetryExporter {
             "fundingRatePct=${String.format(Locale.US, "%+.4f%%", card5.fundingRatePct)}, oiPctile50=${String.format(Locale.US, "%.1f%%", card6.oiPercentile50)}, markIndexBasisPct=${String.format(Locale.US, "%+.4f%%", card5.markIndexBasisPct)}",
             "Multi-variable leverage risk score quantifying systemic long/short crowding and squeeze vulnerability."
         )
+        if (card6.exitClassification.isApplicable) {
+            val breakdownStr = card6.exitClassification.scoreBreakdown.joinToString("; ")
+            val conditionsStr = card6.exitClassification.supportingConditions.joinToString("; ")
+            row(
+                "CARD 6 — OI FLOW REGIME",
+                "Exit Classification & Violence Audit",
+                "${card6.exitClassification.classification} (${card6.exitClassification.confidencePct}%)",
+                card6.exitClassification.classification,
+                "Layer 2 Violence Score (0-100): < 30 PROFIT TAKING | 30..54 DELEVERAGING | >= 55 LIQUIDATION CASCADE / SHORT SQUEEZE | >= 80 && strict gates CAPITULATION",
+                "violenceScore = priceSev (max 25) + oiSev (max 25) + effortSev (max 25) + deltaSev (max 15) + levBonus (max 15) + smpeMitigation (-10..+10)",
+                "violenceScore=${card6.exitClassification.violenceScore}, breakdown=[$breakdownStr], conditions=[$conditionsStr]",
+                card6.exitClassification.narrative
+            )
+        }
 
         // 8. CARD 7 — ORDER FLOW REGIME (WYCKOFF V3.5)
         row(

@@ -51,9 +51,9 @@ object OiFlowRegimeEngine {
         } else if (oiDelta > 0 && priceDelta < 0) {
             Triple("NEW SHORTS", "#EF4444", "Fresh capital entering Shorts (Sell-to-Open)")
         } else if (oiDelta < 0 && priceDelta > 0) {
-            Triple("SHORT COVERING", "#EAB308", "Shorts buying back positions (Buy-to-Close)")
+            Triple("SHORT EXIT", "#38BDF8", "Short positions closing (Buy-to-Close)")
         } else if (oiDelta < 0 && priceDelta < 0) {
-            Triple("LONG LIQUIDATIONS", "#F97316", "Longs exiting positions (Sell-to-Close)")
+            Triple("LONG EXIT", "#F59E0B", "Long positions closing (Sell-to-Close)")
         } else {
             Triple("NEUTRAL", "#9CA3AF", "Insufficient data or below noise thresholds")
         }
@@ -114,6 +114,136 @@ object OiFlowRegimeEngine {
             else -> "MANIA" to "#EF4444"
         }
 
+        // Layer 2 Violence-Scored Exit Classification Engine
+        val exitClassification = if (regime in listOf("LONG EXIT", "SHORT EXIT")) {
+            val tfMult = OrderFlowWyckoffEngine.getThresholds(timeframe).scaleFactor / 2.2
+            val absP = abs(priceDeltaPct) / tfMult
+            val absOi = abs(oiDeltaPct) / tfMult
+
+            val volHist = session.getVolumeHistory()
+            val lastCandle = session.klines.lastOrNull()
+            val lastCandleVol = lastCandle?.volume ?: 0.0
+            val avgVol = if (volHist.isNotEmpty()) volHist.average() else maxOf(lastCandleVol, 1.0)
+            val effortRatio = if (avgVol > 0) lastCandleVol / avgVol else 1.0
+            val deltaPct = if (lastCandle != null && lastCandle.volume > 0) (lastCandle.volumeDelta / lastCandle.volume) * 100.0 else 0.0
+
+            val smpeState = SmpeEngine.computeState(session)
+
+            val priceSeverity = when {
+                absP >= 4.5 -> 25
+                absP >= 2.0 -> 18
+                absP >= 0.8 -> 10
+                else -> 3
+            }
+
+            val oiSeverity = when {
+                absOi >= 5.0 -> 25
+                absOi >= 2.5 -> 18
+                absOi >= 1.2 -> 10
+                else -> 4
+            }
+
+            val effortSeverity = when {
+                effortRatio >= 3.0 -> 25
+                effortRatio >= 1.8 -> 18
+                effortRatio >= 1.3 -> 10
+                else -> 0
+            }
+
+            val deltaSeverity = if (regime == "LONG EXIT") {
+                when {
+                    deltaPct <= -14.0 -> 15
+                    abs(deltaPct) >= 7.0 -> 8
+                    else -> 0
+                }
+            } else {
+                when {
+                    deltaPct >= 14.0 -> 15
+                    abs(deltaPct) >= 7.0 -> 8
+                    else -> 0
+                }
+            }
+
+            val leverageBonus = when (leverageEnv) {
+                "MANIA" -> 15
+                "CROWDED" -> 10
+                "ELEVATED" -> 5
+                else -> 0
+            }
+
+            val smpeMitigation = if (regime == "LONG EXIT") {
+                when {
+                    smpeState.longCapitalDeltaPct > 0.05 -> -10
+                    smpeState.longCapitalDeltaPct >= -0.05 -> -5
+                    smpeState.longCapitalDeltaPct <= -0.25 -> 10
+                    else -> 0
+                }
+            } else {
+                when {
+                    smpeState.shortCapitalDeltaPct > 0.05 -> -10
+                    smpeState.shortCapitalDeltaPct >= -0.05 -> -5
+                    smpeState.shortCapitalDeltaPct <= -0.25 -> 10
+                    else -> 0
+                }
+            }
+
+            val violenceScore = (priceSeverity + oiSeverity + effortSeverity + deltaSeverity + leverageBonus + smpeMitigation).coerceIn(0, 100)
+
+            val (classLabel, classHex) = when {
+                absP >= 4.5 && absOi >= 5.0 && effortRatio >= 3.0 && leverageEnv in listOf("CROWDED", "MANIA") && violenceScore >= 80 ->
+                    "CAPITULATION" to (if (regime == "LONG EXIT") "#DC2626" else "#10B981")
+                violenceScore >= 55 && effortRatio >= 1.5 ->
+                    (if (regime == "LONG EXIT") "LIQUIDATION CASCADE" else "SHORT SQUEEZE") to (if (regime == "LONG EXIT") "#EF4444" else "#22C55E")
+                violenceScore >= 30 ->
+                    "DELEVERAGING" to (if (regime == "LONG EXIT") "#F97316" else "#EAB308")
+                else ->
+                    "PROFIT TAKING" to (if (regime == "LONG EXIT") "#22C55E" else "#38BDF8")
+            }
+
+            val confidencePct = (45 + (violenceScore * 0.51)).toInt().coerceIn(45, 96)
+
+            val breakdown = listOf(
+                "+$priceSeverity Price Shock (${String.format(java.util.Locale.US, "%+.2f%%", priceDeltaPct)})",
+                "+$oiSeverity OI Contraction (${String.format(java.util.Locale.US, "%+.2f%%", oiDeltaPct)})",
+                if (effortSeverity > 0) "+$effortSeverity Effort Spike (${String.format(java.util.Locale.US, "%.1fx", effortRatio)})" else "+0 Normal Effort",
+                if (deltaSeverity > 0) "+$deltaSeverity Directional Delta (${String.format(java.util.Locale.US, "%+.1f%%", deltaPct)})" else "+0 Neutral Delta",
+                if (leverageBonus > 0) "+$leverageBonus Crowded Leverage ($leverageEnv)" else "+0 Normal Leverage",
+                if (smpeMitigation != 0) "${String.format(java.util.Locale.US, "%+d", smpeMitigation)} SMPE Inventory Skew" else "+0 Neutral SMPE"
+            )
+
+            val conditions = listOf(
+                if (absP >= 2.0) "✓ Price Collapse/Expansion" else "✗ Mild Price Move",
+                if (absOi >= 2.5) "✓ OI Collapse/Flush" else "✗ Gradual OI Unwind",
+                if (effortRatio >= 1.5) "✓ Volume Spike" else "✗ Normal Volume",
+                if (leverageEnv in listOf("ELEVATED", "CROWDED", "MANIA")) "✓ Crowded Leverage" else "✗ Balanced Leverage",
+                if (regime == "LONG EXIT") {
+                    if (smpeState.longCapitalDeltaPct <= -0.10) "✓ Institutional Distribution" else if (smpeState.longCapitalDeltaPct > 0) "✗ Inventory Still Growing" else "✗ Neutral Inventory"
+                } else {
+                    if (smpeState.shortCapitalDeltaPct <= -0.10) "✓ Institutional Abandonment" else if (smpeState.shortCapitalDeltaPct > 0) "✗ Short Inventory Growing" else "✗ Neutral Inventory"
+                }
+            )
+
+            val narrativeText = when (classLabel) {
+                "CAPITULATION" -> if (regime == "LONG EXIT") "High-violence panic capitulation driven by total OI collapse and extreme leverage liquidation." else "Violent short capitulation driven by extreme price expansion and forced short covers."
+                "LIQUIDATION CASCADE", "SHORT SQUEEZE" -> if (regime == "LONG EXIT") "Accelerating long liquidation cascade with heavy volume effort and crowded leverage unwind." else "Forced short squeeze with volume spike pressing price through resistance."
+                "DELEVERAGING" -> if (regime == "LONG EXIT") "Orderly long position deleveraging with moderate price and OI contraction." else "Orderly short position deleveraging with moderate price and OI contraction."
+                else -> if (regime == "LONG EXIT") "Routine profit-taking by long position holders under controlled market conditions." else "Routine profit-taking by short position holders under controlled market conditions."
+            }
+
+            ExitClassificationState(
+                isApplicable = true,
+                classification = classLabel,
+                confidencePct = confidencePct,
+                violenceScore = violenceScore,
+                colorHex = classHex,
+                narrative = narrativeText,
+                scoreBreakdown = breakdown,
+                supportingConditions = conditions
+            )
+        } else {
+            ExitClassificationState()
+        }
+
         val debugState = Card6DebugState(
             anchorAgeMs = anchorAgeMs,
             priceDeltaPct = priceDeltaPct,
@@ -136,6 +266,7 @@ object OiFlowRegimeEngine {
             leverageScore = leverageScore,
             oiPercentile50 = oiPercentile50,
             leverageColorHex = leverageColor,
+            exitClassification = exitClassification,
             debugState = debugState
         )
     }

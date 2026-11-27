@@ -28,11 +28,12 @@ object FlowConsensusEngine {
         // 2. Intent Engine
         val ofRegime = ofState.activeRegime
         val oiRegime = oiState.activeRegime
+        val exitClass = oiState.exitClassification
 
         val (initIntentKey, initIntentHex, initIntentDesc) = when {
-            (ofRegime == "THIN-ASK DRIFT" || ofRegime == "EXPANSIVE BUYING") && oiRegime == "SHORT COVERING" ->
+            (ofRegime == "THIN-ASK DRIFT" || ofRegime == "EXPANSIVE BUYING") && (oiRegime == "SHORT COVERING" || (oiRegime == "SHORT EXIT" && exitClass.classification in listOf("SHORT SQUEEZE", "CAPITULATION") && exitClass.confidencePct >= 60)) ->
                 Triple("SHORT SQUEEZE", "#22C55E", "Shorts covering into low overhead resistance")
-            (ofRegime == "THIN-BID DROP" || ofRegime == "EXPANSIVE SELLING") && oiRegime == "LONG LIQUIDATIONS" ->
+            (ofRegime == "THIN-BID DROP" || ofRegime == "EXPANSIVE SELLING") && (oiRegime == "LONG LIQUIDATIONS" || (oiRegime == "LONG EXIT" && exitClass.classification in listOf("LIQUIDATION CASCADE", "CAPITULATION") && exitClass.confidencePct >= 60)) ->
                 Triple("LONG LIQUIDATION", "#EF4444", "Cascading long liquidations breaking bid support")
             (ofRegime == "ASK ABSORPTION" && oiRegime == "NEW LONGS") || ofRegime == "LONG TRAP" ->
                 Triple("BULL TRAP FORMING", "#FF9100", "Heavy selling absorbing buyers into resistance")
@@ -60,7 +61,7 @@ object FlowConsensusEngine {
 
         // 3. Consensus Synthesis
         val isSmpeOverride = smpeState.regimeLabel == "SPONSORED_RALLY" &&
-                (oiRegime == "NEW LONGS" || oiRegime == "SHORT COVERING") &&
+                (oiRegime == "NEW LONGS" || oiRegime == "SHORT COVERING" || oiRegime == "SHORT EXIT") &&
                 (ofRegime == "EXPANSIVE SELLING" || flowSelling) &&
                 abs(ofState.deltaPct) < 25.0
 
@@ -72,9 +73,9 @@ object FlowConsensusEngine {
             oiRegime == "NEW SHORTS" && flowSelling -> "STRONG BEARISH CONTINUATION" to "#EF4444"
             oiRegime == "NEW SHORTS" && flowBuying -> "SHORT TRAP" to "#F59E0B"
             oiRegime == "NEW LONGS" && flowSelling -> "LONG TRAP" to "#F97316"
-            oiRegime == "LONG LIQUIDATIONS" && flowSelling -> "LONG LIQUIDATION CASCADE" to "#EF4444"
-            oiRegime == "LONG LIQUIDATIONS" && flowBuying -> "CAPITULATION REVERSAL" to "#EAB308"
-            oiRegime == "SHORT COVERING" && flowBuying -> "SHORT SQUEEZE" to "#22C55E"
+            (oiRegime == "LONG LIQUIDATIONS" || (oiRegime == "LONG EXIT" && exitClass.classification in listOf("LIQUIDATION CASCADE", "CAPITULATION") && exitClass.confidencePct >= 60)) && flowSelling -> "LONG LIQUIDATION CASCADE" to "#EF4444"
+            (oiRegime == "LONG LIQUIDATIONS" || oiRegime == "LONG EXIT") && flowBuying -> "CAPITULATION REVERSAL" to "#EAB308"
+            (oiRegime == "SHORT COVERING" || (oiRegime == "SHORT EXIT" && exitClass.classification in listOf("SHORT SQUEEZE", "CAPITULATION") && exitClass.confidencePct >= 60)) && flowBuying -> "SHORT SQUEEZE" to "#22C55E"
             oiRegime == "NEW LONGS" && ofRegime == "BALANCED FLOW" && ofState.priceDeltaPct < 0 -> "DISTRIBUTION" to "#F97316"
             oiRegime == "NEW SHORTS" && ofRegime == "BALANCED FLOW" && ofState.priceDeltaPct > 0 -> "ACCUMULATION" to "#3B82F6"
             else -> "NEUTRAL" to "#9CA3AF"

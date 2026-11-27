@@ -70,6 +70,17 @@ data class Card6DebugState(
     val snapshotBufferSize: Int = 0
 )
 
+data class ExitClassificationState(
+    val isApplicable: Boolean = false,
+    val classification: String = "NONE",
+    val confidencePct: Int = 0,
+    val violenceScore: Int = 0,
+    val colorHex: String = "#9CA3AF",
+    val narrative: String = "",
+    val scoreBreakdown: List<String> = emptyList(),
+    val supportingConditions: List<String> = emptyList()
+)
+
 data class Card6OiFlowRegimeState(
     val activeRegime: String = "NEUTRAL",
     val regimeColorHex: String = "#9CA3AF",
@@ -83,6 +94,7 @@ data class Card6OiFlowRegimeState(
     val leverageScore: Int = 25,
     val oiPercentile50: Double = 50.0,
     val leverageColorHex: String = "#9CA3AF",
+    val exitClassification: ExitClassificationState = ExitClassificationState(),
     val debugState: Card6DebugState = Card6DebugState()
 )
 
