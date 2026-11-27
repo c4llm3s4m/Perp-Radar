@@ -358,10 +358,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         restPollingJob?.cancel()
         restPollingJob = viewModelScope.launch(Dispatchers.IO) {
             while (isActive) {
-                val currentList = _uiState.value.watchlist
-                currentList.forEach { item ->
-                    fetchSymbolRestData(item.symbol, _uiState.value.activeTimeframe)
-                    delay(500) // Stagger symbol requests
+                val activeSym = _uiState.value.activeSymbol.trim().uppercase()
+                fetchSymbolRestData(activeSym, _uiState.value.activeTimeframe)
+                recalculateActiveSymbolState()
+
+                val allSymbols = (_uiState.value.watchlist.map { it.symbol.trim().uppercase() } + sessions.keys.map { it.trim().uppercase() }).distinct()
+                allSymbols.filter { it != activeSym }.forEach { sym ->
+                    fetchSymbolRestData(sym, _uiState.value.activeTimeframe)
+                    delay(250L) // Stagger background symbol requests
                 }
                 delay(30_000L) // 30 second background loop
             }
@@ -369,16 +373,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun fetchSymbolRestData(symbol: String, timeframe: String) {
-        val sym = symbol.uppercase()
+        val sym = symbol.trim().uppercase()
         val session = sessions.getOrPut(sym) { SymbolSession(sym) }
 
-        val prem = fetcher.fetchPremiumIndex(sym)
-        val oiHist = fetcher.fetchOpenInterestHist(sym, timeframe)
-        val takerLs = fetcher.fetchTakerLongShortRatio(sym, timeframe)
-        val globalLs = fetcher.fetchGlobalLongShortAccountRatio(sym, timeframe)
-        val topAcc = fetcher.fetchTopTraderAccountRatio(sym, timeframe)
-        val topPos = fetcher.fetchTopTraderPositionRatio(sym, timeframe)
-        val klines = fetcher.fetchKlines(sym, timeframe)
+        val prem = runCatching { fetcher.fetchPremiumIndex(sym) }.getOrNull()
+        val oiHist = runCatching { fetcher.fetchOpenInterestHist(sym, timeframe) }.getOrNull() ?: emptyList()
+        val takerLs = runCatching { fetcher.fetchTakerLongShortRatio(sym, timeframe) }.getOrNull() ?: emptyList()
+        val globalLs = runCatching { fetcher.fetchGlobalLongShortAccountRatio(sym, timeframe) }.getOrNull() ?: emptyList()
+        val topAcc = runCatching { fetcher.fetchTopTraderAccountRatio(sym, timeframe) }.getOrNull() ?: emptyList()
+        val topPos = runCatching { fetcher.fetchTopTraderPositionRatio(sym, timeframe) }.getOrNull() ?: emptyList()
+        val klines = runCatching { fetcher.fetchKlines(sym, timeframe) }.getOrNull() ?: emptyList()
 
         if (prem != null) session.premiumIndex = prem
         if (oiHist.isNotEmpty()) session.openInterestHist = oiHist
@@ -691,7 +695,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             sym += "USDT"
         }
         _uiState.update { it.copy(activeSymbol = sym) }
+        val session = sessions.getOrPut(sym) { SymbolSession(sym) }
         recalculateActiveSymbolState()
+
+        if (session.klines.isEmpty() || session.openInterestHist.isEmpty() || (session.openInterestHist.lastOrNull()?.oiContractsDouble ?: 0.0) <= 0.0) {
+            viewModelScope.launch(Dispatchers.IO) {
+                fetchSymbolRestData(sym, _uiState.value.activeTimeframe)
+                recalculateActiveSymbolState()
+            }
+        }
     }
 
     fun setActiveTimeframe(tf: String) {
@@ -699,6 +711,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         wsManager.updateSubscriptions(_uiState.value.watchlist.map { it.symbol }, tf)
         viewModelScope.launch(Dispatchers.IO) {
             fetchSymbolRestData(_uiState.value.activeSymbol, tf)
+            recalculateActiveSymbolState()
         }
     }
 
@@ -725,6 +738,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         wsManager.updateSubscriptions(updated.map { it.symbol }, _uiState.value.activeTimeframe)
         viewModelScope.launch(Dispatchers.IO) {
             fetchSymbolRestData(cleanSym, _uiState.value.activeTimeframe)
+            recalculateActiveSymbolState()
         }
         return true
     }
