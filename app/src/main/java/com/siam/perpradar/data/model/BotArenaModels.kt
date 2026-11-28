@@ -30,29 +30,28 @@ data class BotProfileConfig(
                 swingLookbackBars = 5
             ),
             BotProfileConfig(
-                botId = "TRAP_REVERSAL",
-                botName = "Trap Reversal",
-                description = "Order flow trap & active defense mean-reversion trader",
-                colorHex = "#3B82F6",
-                rewardRiskMultiple = 2.0,
-                swingLookbackBars = 4
+                botId = "CONSENSUS_TRANSITION",
+                botName = "Consensus Bot",
+                description = "Trades closed-bar consensus regime switches into high-conviction continuation",
+                colorHex = "#26C6DA",
+                rewardRiskMultiple = 2.3,
+                swingLookbackBars = 5
             ),
             BotProfileConfig(
-                botId = "SQUEEZE_HUNTER",
-                botName = "Squeeze Hunter",
-                description = "High-volume squeeze & liquidation cascade momentum scalper",
-                colorHex = "#F59E0B",
-                rewardRiskMultiple = 2.2,
-                swingLookbackBars = 4,
-                maxHoldClosedBars = 6
-            ),
-            BotProfileConfig(
-                botId = "SMPE_SPONSORED_LONG",
-                botName = "SMPE Long",
-                description = "Long-Only institutional capital & sponsored rally buyer",
+                botId = "SMPE_BOT",
+                botName = "SMPE Bot",
+                description = "Bidirectional institutional capital flow & inventory dominance trader",
                 colorHex = "#8B5CF6",
                 rewardRiskMultiple = 2.6,
                 swingLookbackBars = 6
+            ),
+            BotProfileConfig(
+                botId = "SMPE_CONSENSUS",
+                botName = "SMPE Consensus",
+                description = "Bidirectional hybrid combining institutional SMPE capital flow with consensus transitions",
+                colorHex = "#F59E0B",
+                rewardRiskMultiple = 2.5,
+                swingLookbackBars = 5
             )
         )
     }

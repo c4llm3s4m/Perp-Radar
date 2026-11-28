@@ -14,6 +14,7 @@ object PaperBotArenaEngine {
     private val wallets = ConcurrentHashMap<String, BotWalletState>()
     private val lastCandleProcessed = ConcurrentHashMap<String, Long>()
     private val lastFundingProcessed = ConcurrentHashMap<String, Long>()
+    private val lastClosedConsensusBySymbol = ConcurrentHashMap<String, String>()
 
     @Volatile var isArenaRunning: Boolean = true
         private set
@@ -26,6 +27,16 @@ object PaperBotArenaEngine {
             if (loaded != null && loaded.isNotEmpty()) {
                 wallets.clear()
                 wallets.putAll(loaded)
+                // Auto-initialize new default profiles if missing from storage
+                BotProfileConfig.DEFAULT_PROFILES.forEach { profile ->
+                    if (!wallets.containsKey(profile.botId)) {
+                        wallets[profile.botId] = BotWalletState(
+                            botId = profile.botId,
+                            balance = profile.initialBalance,
+                            equity = profile.initialBalance
+                        )
+                    }
+                }
             } else {
                 resetWalletsInternal()
             }
@@ -55,6 +66,7 @@ object PaperBotArenaEngine {
             resetWalletsInternal()
             lastCandleProcessed.clear()
             lastFundingProcessed.clear()
+            lastClosedConsensusBySymbol.clear()
         }
     }
 
@@ -201,6 +213,13 @@ object PaperBotArenaEngine {
         val nowMs = System.currentTimeMillis()
         if (nowMs - sessionCreatedAtMs < 30_000L) return // 30-second cold-start guard
 
+        val currConsensusKey = "${card8.consensusState}|${card8.marketState.headline}|${card8.intentState}"
+        val prevConsensusKey = lastClosedConsensusBySymbol[symbol]
+        val prevParts = prevConsensusKey?.split("|") ?: emptyList()
+        val prevConsensus = prevParts.getOrNull(0)
+        val prevHeadline = prevParts.getOrNull(1)
+        val prevIntent = prevParts.getOrNull(2)
+
         synchronized(this) {
             var needSave = false
 
@@ -221,8 +240,45 @@ object PaperBotArenaEngine {
 
                     if (profile.maxHoldClosedBars != null && updatedBars >= profile.maxHoldClosedBars) {
                         exitReason = "MAX_HOLD_BARS"
-                    } else if (pos.botId == "SMPE_SPONSORED_LONG" && card3.regimeLabel in listOf("DISTRIBUTION", "ABANDONMENT")) {
-                        exitReason = "SIGNAL_EMERGENCY_EXIT"
+                    } else if (pos.botId == "SMPE_BOT") {
+                        val isLongFlip = pos.direction == "LONG" && card3.regimeLabel in setOf("DISTRIBUTION", "ABANDONMENT")
+                        val isLongRatioDrop = pos.direction == "LONG" && pos.entryTimeframeBarCount >= 2 && card3.capitalRatio < 1.15
+                        val isShortFlip = pos.direction == "SHORT" && card3.regimeLabel in setOf("ACCUMULATION", "SPONSORED_RALLY")
+                        val isShortRatioRise = pos.direction == "SHORT" && pos.entryTimeframeBarCount >= 2 && card3.capitalRatio > 0.87
+                        if (isLongFlip || isLongRatioDrop || isShortFlip || isShortRatioRise) {
+                            exitReason = "SIGNAL_EMERGENCY_EXIT"
+                        }
+                    } else if (pos.botId == "SMPE_CONSENSUS") {
+                        if (pos.direction == "LONG") {
+                            if (card3.regimeLabel in setOf("DISTRIBUTION", "ABANDONMENT") ||
+                                (prevConsensusKey != null && currConsensusKey != prevConsensusKey && card8.consensusState in setOf("LONG TRAP", "BEARISH DISTRIBUTION WALL", "STRONG BEARISH CONTINUATION", "LONG LIQUIDATION CASCADE"))
+                            ) {
+                                exitReason = "SIGNAL_EMERGENCY_EXIT"
+                            }
+                        } else if (pos.direction == "SHORT") {
+                            if (card3.regimeLabel in setOf("ACCUMULATION", "SPONSORED_RALLY") ||
+                                (prevConsensusKey != null && currConsensusKey != prevConsensusKey && card8.consensusState in setOf("SHORT TRAP", "CAPITULATION REVERSAL", "STRONG BULLISH CONTINUATION", "SHORT SQUEEZE"))
+                            ) {
+                                exitReason = "SIGNAL_EMERGENCY_EXIT"
+                            }
+                        }
+                    } else if (pos.botId == "CONSENSUS_TRANSITION") {
+                        if (prevConsensusKey != null && currConsensusKey != prevConsensusKey) {
+                            if (pos.direction == "LONG") {
+                                if (card8.consensusState in setOf("LONG TRAP", "BEARISH DISTRIBUTION WALL", "STRONG BEARISH CONTINUATION", "LONG LIQUIDATION CASCADE") ||
+                                    (card8.mechanicsBias == "BEARISH" && card8.confidencePct >= 60) ||
+                                    card3.regimeLabel in setOf("DISTRIBUTION", "ABANDONMENT")
+                                ) {
+                                    exitReason = "SIGNAL_EMERGENCY_EXIT"
+                                }
+                            } else if (pos.direction == "SHORT") {
+                                if (card8.consensusState in setOf("SHORT TRAP", "CAPITULATION REVERSAL", "STRONG BULLISH CONTINUATION", "SHORT SQUEEZE") ||
+                                    (card8.mechanicsBias == "BULLISH" && card8.confidencePct >= 60)
+                                ) {
+                                    exitReason = "SIGNAL_EMERGENCY_EXIT"
+                                }
+                            }
+                        }
                     } else if (pos.direction == "LONG") {
                         if (card7.activeRegime in listOf("LONG TRAP", "ASK ABSORPTION") ||
                             card7.momentumLabel.contains("EXHAUSTING") ||
@@ -256,13 +312,15 @@ object PaperBotArenaEngine {
                 val currentW3 = wallets[botId] ?: wallet
                 val currentFlat = currentW3.openPositions.none { it.symbol.equals(symbol, ignoreCase = true) }
                 if (currentFlat && currentW3.equity > 10.0) {
-                    val entryDirection = evaluateSignalEntry(botId, card3, card6, card7, card8)
+                    val entryDirection = evaluateSignalEntry(botId, currConsensusKey, prevConsensusKey, prevConsensus, prevHeadline, prevIntent, card3, card6, card7, card8)
                     if (entryDirection != null) {
                         openPositionInternal(wallets[botId] ?: currentW3, profile, symbol, timeframe, entryDirection, livePrice, nowMs, recentCandles)
                         needSave = true
                     }
                 }
             }
+
+            lastClosedConsensusBySymbol[symbol] = currConsensusKey
 
             if (needSave) {
                 storage?.saveWallets(wallets)
@@ -272,6 +330,11 @@ object PaperBotArenaEngine {
 
     private fun evaluateSignalEntry(
         botId: String,
+        currConsensusKey: String,
+        prevConsensusKey: String?,
+        prevConsensus: String?,
+        prevHeadline: String?,
+        prevIntent: String?,
         card3: Card3SmpeState,
         card6: Card6OiFlowRegimeState,
         card7: Card7OrderFlowRegimeState,
@@ -291,25 +354,68 @@ object PaperBotArenaEngine {
                     else -> null
                 }
             }
-            "TRAP_REVERSAL" -> {
+            "SMPE_BOT" -> {
+                val isLong = card3.capitalRatio >= 1.50 &&
+                        card3.regimeLabel in setOf("ACCUMULATION", "SPONSORED_RALLY", "NEUTRAL") &&
+                        card8.mechanicsBias == "BULLISH" &&
+                        !card8.invVsFlowLabel.contains("DISTRIBUTION")
+
+                val isShort = (card3.capitalRatio <= 0.67 || card3.regimeLabel in setOf("DISTRIBUTION", "ABANDONMENT")) &&
+                        card8.mechanicsBias == "BEARISH" &&
+                        !card8.invVsFlowLabel.contains("ACCUMULATION")
+
                 when {
-                    (card7.activeRegime in listOf("SHORT TRAP", "BULLISH ABSORPTION TRAP") || card8.consensusState in listOf("SHORT TRAP", "BULLISH ABSORPTION TRAP")) && card7.defenseState != "NONE" && card8.confidencePct >= 60 -> "LONG"
-                    (card7.activeRegime in listOf("LONG TRAP", "BEARISH DISTRIBUTION WALL") || card8.consensusState in listOf("LONG TRAP", "BEARISH DISTRIBUTION WALL")) && card7.defenseState != "NONE" && card8.confidencePct >= 60 -> "SHORT"
+                    isLong -> "LONG"
+                    isShort -> "SHORT"
                     else -> null
                 }
             }
-            "SQUEEZE_HUNTER" -> {
-                when {
-                    (card8.intentState == "SHORT SQUEEZE" || card8.consensusState == "SHORT SQUEEZE" || (card6.exitClassification.classification == "SHORT SQUEEZE" && card6.exitClassification.confidencePct >= 65)) && card7.debugState.effortRatio >= 1.5 -> "LONG"
-                    (card8.intentState == "LONG LIQUIDATION" || card8.consensusState == "LONG LIQUIDATION CASCADE" || (card6.exitClassification.classification == "LIQUIDATION CASCADE" && card6.exitClassification.confidencePct >= 65)) && card7.debugState.effortRatio >= 1.5 -> "SHORT"
-                    else -> null
-                }
+            "SMPE_CONSENSUS" -> {
+                if (prevConsensusKey != null && currConsensusKey != prevConsensusKey && card8.confidencePct >= 60) {
+                    val isLong = card3.capitalRatio >= 1.35 &&
+                            card3.regimeLabel !in setOf("DISTRIBUTION", "ABANDONMENT") &&
+                            !card8.invVsFlowLabel.contains("DISTRIBUTION") &&
+                            (prevConsensus !in setOf("STRONG BULLISH CONTINUATION", "SHORT SQUEEZE") && prevIntent != "INITIATIVE BUYING") &&
+                            (card8.consensusState in setOf("STRONG BULLISH CONTINUATION", "SHORT SQUEEZE", "CAPITULATION REVERSAL") ||
+                             card8.marketState.headline in setOf("ACCUMULATION BREAKOUT", "HIGH-CONVICTION BULLISH EXPANSION") ||
+                             card8.intentState == "INITIATIVE BUYING") &&
+                            card8.mechanicsBias == "BULLISH"
+
+                    val isShort = (card3.capitalRatio <= 0.74 || card3.regimeLabel in setOf("DISTRIBUTION", "ABANDONMENT")) &&
+                            card3.regimeLabel !in setOf("ACCUMULATION", "SPONSORED_RALLY") &&
+                            !card8.invVsFlowLabel.contains("ACCUMULATION") &&
+                            (prevConsensus !in setOf("STRONG BEARISH CONTINUATION", "LONG LIQUIDATION CASCADE") && prevIntent != "INITIATIVE SHORTING") &&
+                            (card8.consensusState in setOf("STRONG BEARISH CONTINUATION", "LONG LIQUIDATION CASCADE", "BEARISH DISTRIBUTION WALL") ||
+                             card8.marketState.headline in setOf("DISTRIBUTIVE BREAKOUT", "HIGH-CONVICTION BEARISH EXPANSION") ||
+                             card8.intentState == "INITIATIVE SHORTING") &&
+                            card8.mechanicsBias == "BEARISH"
+
+                    when {
+                        isLong -> "LONG"
+                        isShort -> "SHORT"
+                        else -> null
+                    }
+                } else null
             }
-            "SMPE_SPONSORED_LONG" -> {
-                if (card3.regimeLabel in listOf("SPONSORED_RALLY", "ACCUMULATION") && card3.capitalRatio >= 1.5 &&
-                    (card8.debugState.isSmpeOverride || card8.invVsFlowLabel == "PROFIT TAKING INSIDE BULLISH CAMPAIGN" || card7.activeRegime in listOf("BID ABSORPTION", "SHORT TRAP"))
-                ) {
-                    "LONG"
+            "CONSENSUS_TRANSITION" -> {
+                if (prevConsensusKey != null && currConsensusKey != prevConsensusKey) {
+                    val isLong = card8.mechanicsBias == "BULLISH" && card8.confidencePct >= 55 &&
+                            (prevConsensus !in setOf("STRONG BULLISH CONTINUATION", "SHORT SQUEEZE") && prevIntent != "INITIATIVE BUYING") &&
+                            (card8.consensusState in setOf("STRONG BULLISH CONTINUATION", "SHORT SQUEEZE", "CAPITULATION REVERSAL") ||
+                             card8.marketState.headline in setOf("ACCUMULATION BREAKOUT", "HIGH-CONVICTION BULLISH EXPANSION") ||
+                             card8.intentState == "INITIATIVE BUYING")
+
+                    val isShort = card8.mechanicsBias == "BEARISH" && card8.confidencePct >= 55 &&
+                            (prevConsensus !in setOf("STRONG BEARISH CONTINUATION", "LONG LIQUIDATION CASCADE") && prevIntent != "INITIATIVE SHORTING") &&
+                            (card8.consensusState in setOf("STRONG BEARISH CONTINUATION", "LONG LIQUIDATION CASCADE", "BEARISH DISTRIBUTION WALL") ||
+                             card8.marketState.headline in setOf("DISTRIBUTIVE BREAKOUT", "HIGH-CONVICTION BEARISH EXPANSION") ||
+                             card8.intentState == "INITIATIVE SHORTING")
+
+                    when {
+                        isLong -> "LONG"
+                        isShort -> "SHORT"
+                        else -> null
+                    }
                 } else null
             }
             else -> null

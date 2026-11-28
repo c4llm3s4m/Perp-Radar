@@ -125,16 +125,16 @@ fun BotArenaCard(
                 sortedWallets.forEachIndexed { idx, wallet ->
                     val botName = when (wallet.botId) {
                         "ALPHA_MOMENTUM" -> "Alpha Momentum"
-                        "TRAP_REVERSAL" -> "Trap Reversal"
-                        "SQUEEZE_HUNTER" -> "Squeeze Hunter"
-                        "SMPE_SPONSORED_LONG" -> "SMPE Long"
+                        "CONSENSUS_TRANSITION" -> "Consensus Bot"
+                        "SMPE_BOT" -> "SMPE Bot"
+                        "SMPE_CONSENSUS" -> "SMPE Consensus"
                         else -> wallet.botId
                     }
                     val botColor = when (wallet.botId) {
                         "ALPHA_MOMENTUM" -> GreenPositive
-                        "TRAP_REVERSAL" -> AccentBlue
-                        "SQUEEZE_HUNTER" -> GoldNeutral
-                        "SMPE_SPONSORED_LONG" -> Color(0xFF8B5CF6)
+                        "CONSENSUS_TRANSITION" -> Color(0xFF26C6DA)
+                        "SMPE_BOT" -> Color(0xFF8B5CF6)
+                        "SMPE_CONSENSUS" -> GoldNeutral
                         else -> GrayText
                     }
 
@@ -222,9 +222,9 @@ private fun PositionRow(pos: PaperPosition) {
 
     val (botBadge, botColor) = when (pos.botId) {
         "ALPHA_MOMENTUM" -> "[ALPHA]" to GreenPositive
-        "TRAP_REVERSAL" -> "[TRAP]" to AccentBlue
-        "SQUEEZE_HUNTER" -> "[SQUEEZE]" to GoldNeutral
-        "SMPE_SPONSORED_LONG" -> "[SMPE]" to Color(0xFF8B5CF6)
+        "CONSENSUS_TRANSITION" -> "[CONS]" to Color(0xFF26C6DA)
+        "SMPE_BOT" -> "[SMPE]" to Color(0xFF8B5CF6)
+        "SMPE_CONSENSUS" -> "[SMPE+]" to GoldNeutral
         else -> "[${pos.botId}]" to GrayText
     }
 

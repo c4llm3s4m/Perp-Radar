@@ -83,14 +83,22 @@ object FlowConsensusEngine {
             else -> "NEUTRAL" to "#9CA3AF"
         }
 
-        // 4. Mechanics Bias Mapping
+        // 4. Mechanics Bias Mapping (Structural Priority First)
+        val bullIntents = setOf("SHORT SQUEEZE", "BEAR TRAP FORMING", "INITIATIVE BUYING", "INITIATIVE BUYING (UNCONFIRMED)")
+        val bullConsensus = setOf("STRONG BULLISH CONTINUATION", "SHORT SQUEEZE", "CAPITULATION REVERSAL", "SHORT TRAP", "BULLISH ABSORPTION TRAP", "ACCUMULATION", "SMART MONEY DOMINANCE")
+
+        val bearIntents = setOf("LONG LIQUIDATION", "BULL TRAP FORMING", "INITIATIVE SHORTING", "INITIATIVE SHORTING (UNCONFIRMED)")
+        val bearConsensus = setOf("STRONG BEARISH CONTINUATION", "LONG LIQUIDATION CASCADE", "LONG TRAP", "BEARISH DISTRIBUTION WALL", "DISTRIBUTION")
+
+        val bullStructural = intentKey in bullIntents || consensus in bullConsensus
+        val bearStructural = intentKey in bearIntents || consensus in bearConsensus
+
         val mechanicsBias = when {
-            intentKey in listOf("SHORT SQUEEZE", "BEAR TRAP FORMING", "INITIATIVE BUYING", "INITIATIVE BUYING (UNCONFIRMED)") ||
-                    consensus in listOf("STRONG BULLISH CONTINUATION", "SHORT SQUEEZE", "CAPITULATION REVERSAL", "SHORT TRAP", "BULLISH ABSORPTION TRAP", "ACCUMULATION", "SMART MONEY DOMINANCE") ||
-                    flowBuying -> "BULLISH"
-            intentKey in listOf("LONG LIQUIDATION", "BULL TRAP FORMING", "INITIATIVE SHORTING", "INITIATIVE SHORTING (UNCONFIRMED)") ||
-                    consensus in listOf("STRONG BEARISH CONTINUATION", "LONG LIQUIDATION CASCADE", "LONG TRAP", "BEARISH DISTRIBUTION WALL", "DISTRIBUTION") ||
-                    flowSelling -> "BEARISH"
+            bullStructural && !bearStructural -> "BULLISH"
+            bearStructural && !bullStructural -> "BEARISH"
+            bullStructural && bearStructural -> "NEUTRAL"
+            flowBuying -> "BULLISH"
+            flowSelling -> "BEARISH"
             else -> "NEUTRAL"
         }
 
@@ -178,8 +186,8 @@ object FlowConsensusEngine {
         }
 
         val inventory = when {
-            smpeState.regimeLabel == "ACCUMULATION" || smpeState.longCapitalDeltaPct >= 0.20 -> "Accumulating"
-            smpeState.regimeLabel in listOf("DISTRIBUTION", "ABANDONMENT") || smpeState.longCapitalDeltaPct <= -0.20 -> "Distributing"
+            smpeState.regimeLabel == "ACCUMULATION" || smpeState.longCapitalDeltaPct >= 0.15 -> "Accumulating"
+            smpeState.regimeLabel in listOf("DISTRIBUTION", "ABANDONMENT") || smpeState.longCapitalDeltaPct <= -0.15 -> "Distributing"
             abs(smpeState.longCapitalDeltaPct) < 0.10 -> "Steady"
             smpeState.longCapitalDeltaPct < 0 -> "Weakening"
             else -> "Steady"

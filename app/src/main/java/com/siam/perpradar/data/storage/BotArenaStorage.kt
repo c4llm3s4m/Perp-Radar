@@ -22,7 +22,23 @@ class BotArenaStorage(private val context: Context) {
             if (!file.exists()) return null
             val text = file.readText()
             if (text.isBlank()) return null
-            json.decodeFromString<Map<String, BotWalletState>>(text)
+            val rawMap = json.decodeFromString<Map<String, BotWalletState>>(text)
+            val migrated = rawMap.mapNotNull { (botId, wallet) ->
+                when (botId) {
+                    "TRAP_REVERSAL", "SQUEEZE_HUNTER" -> null // Drop retired bots
+                    "SMPE_SPONSORED_LONG" -> {
+                        val updatedPositions = wallet.openPositions.map { it.copy(botId = "SMPE_BOT") }
+                        val updatedTrades = wallet.closedTrades.map { it.copy(botId = "SMPE_BOT") }
+                        "SMPE_BOT" to wallet.copy(
+                            botId = "SMPE_BOT",
+                            openPositions = updatedPositions,
+                            closedTrades = updatedTrades
+                        )
+                    }
+                    else -> botId to wallet
+                }
+            }.toMap()
+            migrated
         } catch (e: Exception) {
             Log.e("BotArenaStorage", "Failed to load paper bot wallets", e)
             null

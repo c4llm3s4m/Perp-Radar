@@ -109,6 +109,8 @@ object OrderFlowWyckoffEngine {
                 "HIGH EFFORT / EXPANSIVE RESULT (Ratio: ${String.format(java.util.Locale.US, "%.2fx", effortRatio)})"
             effortRatio >= 1.3 && flowEffLabel == "ABSORPTION" ->
                 "HIGH EFFORT / ABSORPTION RESULT"
+            effortRatio >= 1.3 ->
+                "HIGH EFFORT / ABSORBED RESULT (Ratio: ${String.format(java.util.Locale.US, "%.2fx", effortRatio)})"
             else -> "NORMAL EFFORT / AUCTION"
         }
 
@@ -130,7 +132,7 @@ object OrderFlowWyckoffEngine {
         val effSlope = if (dirEffHist.size >= 4) dirEffHist.last() - dirEffHist[dirEffHist.size - 4] else 0.0
         val volSlope = if (volHist.size >= 4) (volHist.last() - volHist[volHist.size - 4]) / max(volHist.average(), 1.0) else 0.0
 
-        val persistenceCount = tfBuffer.takeLast(6).count { it.regimeStr == regime }.coerceAtLeast(1)
+        val persistenceCount = (1 + tfBuffer.asReversed().takeWhile { it.regimeStr == regime }.size).coerceAtMost(50)
 
         val momentumLabel = when {
             persistenceCount >= 6 && effSlope < -0.005 -> "EXHAUSTING ⚠"

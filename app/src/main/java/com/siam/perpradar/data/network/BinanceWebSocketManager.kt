@@ -45,15 +45,16 @@ class BinanceWebSocketManager(
         private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     }
 
-    private var webSocket: WebSocket? = null
+    @Volatile private var webSocket: WebSocket? = null
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val reqIdCounter = AtomicInteger(1)
     private var reconnectJob: Job? = null
     private var watchdogJob: Job? = null
+    private val rawFrameChannel = kotlinx.coroutines.channels.Channel<String>(capacity = kotlinx.coroutines.channels.Channel.UNLIMITED)
 
     private val activeStreams = ConcurrentHashMap.newKeySet<String>()
-    private var currentSymbols = listOf<String>()
-    private var currentTimeframe = "5m"
+    @Volatile private var currentSymbols = listOf<String>()
+    @Volatile private var currentTimeframe = "5m"
 
     val totalAggTradesReceived = AtomicLong(0L)
     val totalKlinesReceived = AtomicLong(0L)
@@ -71,6 +72,11 @@ class BinanceWebSocketManager(
 
     init {
         startWatchdog()
+        scope.launch {
+            for (text in rawFrameChannel) {
+                parseAndDispatchMessage(text)
+            }
+        }
     }
 
     fun getActiveStreams(): List<String> = activeStreams.toList()
@@ -102,6 +108,9 @@ class BinanceWebSocketManager(
     }
 
     fun connect(context: Context? = null) {
+        if (watchdogJob == null || watchdogJob?.isActive != true) {
+            startWatchdog()
+        }
         reconnectJob?.cancel()
         if (webSocket != null) return
 
@@ -206,9 +215,7 @@ class BinanceWebSocketManager(
 
             override fun onMessage(webSocket: WebSocket, text: String) {
                 if (webSocket !== this@BinanceWebSocketManager.webSocket) return
-                scope.launch {
-                    parseAndDispatchMessage(text)
-                }
+                rawFrameChannel.trySend(text)
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
@@ -258,6 +265,11 @@ class BinanceWebSocketManager(
     }
 
     private fun parseAndDispatchMessage(text: String) {
+        if (text.contains("\"error\":") || text.contains("\"code\":")) {
+            Log.e("PR_INGEST", "Binance WS Error Frame: $text")
+            logEvent("BINANCE_WS_ERROR: $text")
+            return
+        }
         if (text.contains("\"result\":null") || (text.contains("\"result\":") && text.contains("\"id\":"))) {
             try {
                 val root = json.parseToJsonElement(text).jsonObject
@@ -338,21 +350,27 @@ class BinanceWebSocketManager(
             while (isActive) {
                 delay(5000L)
                 val state = _telemetry.value
-                if (isConnected && currentSymbols.isNotEmpty() && state.lifecycleState == "CONNECTED") {
-                    val nowMs = System.currentTimeMillis()
-                    val tickAgeMs = if (lastTickMs > 0) nowMs - lastTickMs else 0L
-                    val uptimeMs = if (state.lastConnectedAtMs > 0) nowMs - state.lastConnectedAtMs else 0L
+                val nowMs = System.currentTimeMillis()
+                val uptimeMs = if (state.lastConnectedAtMs > 0) nowMs - state.lastConnectedAtMs else 0L
 
-                    // 1. Silent stream freeze (>30s no ticks when connected >= 30s)
-                    val isStale = lastTickMs > 0 && tickAgeMs > 30_000L && uptimeMs >= 30_000L
-                    // 2. Binance 24-hour forced disconnect window (reconnect at 23h 50m)
-                    val approaches24hLimit = uptimeMs >= (23 * 3_600_000L + 50 * 60_000L)
+                // 1. Stuck in SUBSCRIBING state for > 10 seconds without ACK
+                val isSubscribingStuck = state.lifecycleState == "SUBSCRIBING" && (nowMs - state.connectStartedAtMs) >= 10_000L
 
-                    if (isStale || approaches24hLimit) {
-                        val reasonStr = if (isStale) "No ticks for ${tickAgeMs / 1000}s" else "Approaching 24h limit"
-                        logEvent("WATCHDOG_STALE ($reasonStr) -> reconnecting")
-                        reconnectLater()
+                // 2. Silent stream freeze (>30s no ticks when connected >= 30s)
+                val tickAgeMs = if (lastTickMs > 0) nowMs - lastTickMs else 0L
+                val isStale = isConnected && state.lifecycleState == "CONNECTED" && currentSymbols.isNotEmpty() && lastTickMs > 0 && tickAgeMs > 30_000L && uptimeMs >= 30_000L
+
+                // 3. Binance 24-hour forced disconnect window (reconnect at 23h 50m)
+                val approaches24hLimit = isConnected && uptimeMs >= (23 * 3_600_000L + 50 * 60_000L)
+
+                if (isSubscribingStuck || isStale || approaches24hLimit) {
+                    val reasonStr = when {
+                        isSubscribingStuck -> "Subscribing stuck > 10s"
+                        isStale -> "No ticks for ${tickAgeMs / 1000}s"
+                        else -> "Approaching 24h limit"
                     }
+                    logEvent("WATCHDOG_RECONNECT ($reasonStr) -> reconnecting")
+                    reconnectLater()
                 }
             }
         }
