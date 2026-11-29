@@ -1,5 +1,23 @@
 {
   "feature_columns": [
+    "botId",
+    "timeframe",
+    "direction",
+    "smpeRegime",
+    "prevConsensusState",
+    "consensusState",
+    "marketHeadline",
+    "mechanicsBias",
+    "tradeConviction",
+    "intentState",
+    "invVsFlow",
+    "oiRegime",
+    "flowRegime",
+    "cvdTrend",
+    "campaignState",
+    "crowdingState",
+    "liquidityState",
+    "absorptionState",
     "leverage",
     "stopLossPctUsed",
     "takeProfitPctUsed",
@@ -23,7 +41,18 @@
     "netDeltaPct",
     "fundingRatePct",
     "markIndexBasisPct",
+    "adxValue",
+    "adxVwapDistPct",
+    "campaignScore",
+    "campaignConfidence",
+    "crowdingScore",
+    "trapIntensity",
+    "absorptionIntensity",
+    "structuralScore"
+  ],
+  "categorical_columns": [
     "botId",
+    "timeframe",
     "direction",
     "smpeRegime",
     "prevConsensusState",
@@ -35,9 +64,13 @@
     "invVsFlow",
     "oiRegime",
     "flowRegime",
-    "cvdTrend"
+    "cvdTrend",
+    "campaignState",
+    "crowdingState",
+    "liquidityState",
+    "absorptionState"
   ],
-  "numeric_features": [
+  "numeric_columns": [
     "leverage",
     "stopLossPctUsed",
     "takeProfitPctUsed",
@@ -60,20 +93,36 @@
     "dirEfficiency",
     "netDeltaPct",
     "fundingRatePct",
-    "markIndexBasisPct"
+    "markIndexBasisPct",
+    "adxValue",
+    "adxVwapDistPct",
+    "campaignScore",
+    "campaignConfidence",
+    "crowdingScore",
+    "trapIntensity",
+    "absorptionIntensity",
+    "structuralScore"
   ],
-  "categorical_vocab": {
+  "categorical_mappings": {
     "botId": {
+      "UNKNOWN": 0,
       "ALPHA_MOMENTUM": 1,
       "CONSENSUS_TRANSITION": 2,
       "SMPE_BOT": 3,
       "SMPE_CONSENSUS": 4
     },
+    "timeframe": {
+      "UNKNOWN": 0,
+      "1m": 1,
+      "5m": 2
+    },
     "direction": {
+      "UNKNOWN": 0,
       "LONG": 1,
       "SHORT": 2
     },
     "smpeRegime": {
+      "UNKNOWN": 0,
       "ABANDONMENT": 1,
       "ACCUMULATION": 2,
       "DISTRIBUTION": 3,
@@ -81,6 +130,7 @@
       "SPONSORED_RALLY": 5
     },
     "prevConsensusState": {
+      "UNKNOWN": 0,
       "CAPITULATION REVERSAL": 1,
       "LONG TRAP": 2,
       "NEUTRAL": 3,
@@ -90,43 +140,51 @@
       "STRONG BULLISH CONTINUATION": 7
     },
     "consensusState": {
+      "UNKNOWN": 0,
       "BEARISH DISTRIBUTION WALL": 1,
-      "LONG TRAP": 2,
-      "NEUTRAL": 3,
-      "SHORT TRAP": 4,
-      "SMART MONEY DOMINANCE": 5,
-      "STRONG BEARISH CONTINUATION": 6,
-      "STRONG BULLISH CONTINUATION": 7
+      "CAPITULATION REVERSAL": 2,
+      "LONG LIQUIDATION CASCADE": 3,
+      "LONG TRAP": 4,
+      "NEUTRAL": 5,
+      "SHORT TRAP": 6,
+      "SMART MONEY DOMINANCE": 7,
+      "STRONG BEARISH CONTINUATION": 8,
+      "STRONG BULLISH CONTINUATION": 9
     },
     "marketHeadline": {
+      "UNKNOWN": 0,
       "ACCUMULATION BREAKOUT": 1,
       "CROWDED BEARISH TREND": 2,
       "CROWDED BULLISH TREND": 3,
       "DISTRIBUTIVE BREAKOUT": 4,
       "HIGH-CONVICTION BEARISH EXPANSION": 5,
       "HIGH-CONVICTION BULLISH EXPANSION": 6,
-      "INSTITUTIONAL ACCUMULATION RANGE": 7,
-      "LOW-CONVICTION AUCTION": 8
+      "LOW-CONVICTION AUCTION": 7
     },
     "mechanicsBias": {
+      "UNKNOWN": 0,
       "BEARISH": 1,
       "BULLISH": 2
     },
     "tradeConviction": {
+      "UNKNOWN": 0,
       "HIGH": 1,
       "LOW": 2,
       "MEDIUM": 3
     },
     "intentState": {
+      "UNKNOWN": 0,
       "BEAR TRAP FORMING": 1,
       "BULL TRAP FORMING": 2,
       "INITIATIVE BUYING": 3,
       "INITIATIVE BUYING (UNCONFIRMED)": 4,
       "INITIATIVE SHORTING": 5,
       "INITIATIVE SHORTING (UNCONFIRMED)": 6,
-      "NEUTRAL AUCTION": 7
+      "LONG LIQUIDATION": 7,
+      "NEUTRAL AUCTION": 8
     },
     "invVsFlow": {
+      "UNKNOWN": 0,
       "ALIGNED / BALANCED": 1,
       "BUYING INTO DISTRIBUTION": 2,
       "CONFIRMED DISTRIBUTION": 3,
@@ -134,6 +192,7 @@
       "PROFIT TAKING INSIDE BULLISH CAMPAIGN": 5
     },
     "oiRegime": {
+      "UNKNOWN": 0,
       "LONG EXIT": 1,
       "NEUTRAL": 2,
       "NEW LONGS": 3,
@@ -141,6 +200,7 @@
       "SHORT EXIT": 5
     },
     "flowRegime": {
+      "UNKNOWN": 0,
       "ASK ABSORPTION": 1,
       "BALANCED FLOW": 2,
       "BID ABSORPTION": 3,
@@ -152,9 +212,27 @@
       "THIN-BID DROP": 9
     },
     "cvdTrend": {
+      "UNKNOWN": 0,
       "DOWNTREND": 1,
       "UPTREND": 2
+    },
+    "campaignState": {
+      "UNKNOWN": 0,
+      "NEUTRAL_AUCTION": 1
+    },
+    "crowdingState": {
+      "UNKNOWN": 0,
+      "NEUTRAL": 1
+    },
+    "liquidityState": {
+      "UNKNOWN": 0,
+      "NORMAL_AUCTION": 1
+    },
+    "absorptionState": {
+      "UNKNOWN": 0,
+      "NO_ABSORPTION": 1
     }
   },
-  "recommended_threshold": 0.55
+  "num_features": 49,
+  "trained_rows": 284
 }

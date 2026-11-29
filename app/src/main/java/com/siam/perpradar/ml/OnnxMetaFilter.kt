@@ -17,6 +17,7 @@ object OnnxMetaFilter {
     private var ortSession: OrtSession? = null
 
     private var featureColumns: List<String> = emptyList()
+    private var numFeatures: Int = 49
     private var categoricalVocab: Map<String, Map<String, Float>> = emptyMap()
     @Volatile var recommendedThreshold: Float = 0.55f
         private set
@@ -35,9 +36,10 @@ object OnnxMetaFilter {
                 val jsonObj = Json.parseToJsonElement(schemaText).jsonObject
 
                 featureColumns = jsonObj["feature_columns"]?.jsonArray?.map { it.jsonPrimitive.content } ?: emptyList()
+                numFeatures = jsonObj["num_features"]?.jsonPrimitive?.content?.toIntOrNull() ?: featureColumns.size.coerceAtLeast(49)
                 recommendedThreshold = jsonObj["recommended_threshold"]?.jsonPrimitive?.content?.toFloatOrNull() ?: 0.55f
 
-                val vocabObj = jsonObj["categorical_vocab"]?.jsonObject
+                val vocabObj = jsonObj["categorical_mappings"]?.jsonObject ?: jsonObj["categorical_vocab"]?.jsonObject
                 val parsedVocab = mutableMapOf<String, Map<String, Float>>()
                 vocabObj?.forEach { (colName, innerObj) ->
                     val colMap = mutableMapOf<String, Float>()
@@ -63,9 +65,16 @@ object OnnxMetaFilter {
         }
     }
 
+    private fun lookupCategorical(col: String, value: String): Float {
+        val colMap = categoricalVocab[col] ?: return 0f
+        return colMap[value] ?: colMap["UNKNOWN"] ?: 0f
+    }
+
     fun score(
         botId: String,
         direction: String,
+        timeframe: String,
+        entryPrice: Double,
         leverage: Double,
         stopLossPctUsed: Double,
         takeProfitPctUsed: Double,
@@ -78,7 +87,12 @@ object OnnxMetaFilter {
             val env = ortEnv ?: return null
             val session = ortSession ?: return null
 
-            val inputVals = FloatArray(featureColumns.size)
+            val numCols = if (featureColumns.isNotEmpty()) featureColumns.size else numFeatures
+            val inputVals = FloatArray(numCols)
+
+            val adxVwapDistPct = if (entryPrice > 0.0 && snapshot.adxVwap > 0.0) {
+                ((entryPrice - snapshot.adxVwap) / entryPrice) * 100.0
+            } else 0.0
 
             featureColumns.forEachIndexed { idx, col ->
                 val floatVal = when (col) {
@@ -105,21 +119,34 @@ object OnnxMetaFilter {
                     "netDeltaPct" -> snapshot.netDeltaPct.toFloat()
                     "fundingRatePct" -> snapshot.fundingRate.toFloat()
                     "markIndexBasisPct" -> snapshot.markIndexBasisPct.toFloat()
+                    "adxValue" -> snapshot.adxValue.toFloat()
+                    "adxVwapDistPct" -> adxVwapDistPct.toFloat()
+                    "campaignScore" -> snapshot.campaignScore.toFloat()
+                    "campaignConfidence" -> snapshot.campaignConfidence.toFloat()
+                    "crowdingScore" -> snapshot.crowdingScore.toFloat()
+                    "trapIntensity" -> snapshot.trapIntensity.toFloat()
+                    "absorptionIntensity" -> snapshot.absorptionIntensity.toFloat()
+                    "structuralScore" -> snapshot.structuralScore.toFloat()
 
-                    // Categorical Features mapped via schema vocabulary
-                    "botId" -> categoricalVocab["botId"]?.get(botId) ?: 0f
-                    "direction" -> categoricalVocab["direction"]?.get(direction) ?: 0f
-                    "smpeRegime" -> categoricalVocab["smpeRegime"]?.get(snapshot.smpeRegime) ?: 0f
-                    "prevConsensusState" -> categoricalVocab["prevConsensusState"]?.get(snapshot.prevConsensusState) ?: 0f
-                    "consensusState" -> categoricalVocab["consensusState"]?.get(snapshot.consensusState) ?: 0f
-                    "marketHeadline" -> categoricalVocab["marketHeadline"]?.get(snapshot.marketHeadline) ?: 0f
-                    "mechanicsBias" -> categoricalVocab["mechanicsBias"]?.get(snapshot.mechanicsBias) ?: 0f
-                    "tradeConviction" -> categoricalVocab["tradeConviction"]?.get(snapshot.tradeConviction) ?: 0f
-                    "intentState" -> categoricalVocab["intentState"]?.get(snapshot.intentState) ?: 0f
-                    "invVsFlow" -> categoricalVocab["invVsFlow"]?.get(snapshot.invVsFlow) ?: 0f
-                    "oiRegime" -> categoricalVocab["oiRegime"]?.get(snapshot.oiRegime) ?: 0f
-                    "flowRegime" -> categoricalVocab["flowRegime"]?.get(snapshot.flowRegime) ?: 0f
-                    "cvdTrend" -> categoricalVocab["cvdTrend"]?.get(snapshot.cvdTrend) ?: 0f
+                    // Categoricals
+                    "botId" -> lookupCategorical("botId", botId)
+                    "timeframe" -> lookupCategorical("timeframe", timeframe)
+                    "direction" -> lookupCategorical("direction", direction)
+                    "smpeRegime" -> lookupCategorical("smpeRegime", snapshot.smpeRegime)
+                    "prevConsensusState" -> lookupCategorical("prevConsensusState", snapshot.prevConsensusState)
+                    "consensusState" -> lookupCategorical("consensusState", snapshot.consensusState)
+                    "marketHeadline" -> lookupCategorical("marketHeadline", snapshot.marketHeadline)
+                    "mechanicsBias" -> lookupCategorical("mechanicsBias", snapshot.mechanicsBias)
+                    "tradeConviction" -> lookupCategorical("tradeConviction", snapshot.tradeConviction)
+                    "intentState" -> lookupCategorical("intentState", snapshot.intentState)
+                    "invVsFlow" -> lookupCategorical("invVsFlow", snapshot.invVsFlow)
+                    "oiRegime" -> lookupCategorical("oiRegime", snapshot.oiRegime)
+                    "flowRegime" -> lookupCategorical("flowRegime", snapshot.flowRegime)
+                    "cvdTrend" -> lookupCategorical("cvdTrend", snapshot.cvdTrend)
+                    "campaignState" -> lookupCategorical("campaignState", snapshot.campaignState)
+                    "crowdingState" -> lookupCategorical("crowdingState", snapshot.crowdingState)
+                    "liquidityState" -> lookupCategorical("liquidityState", snapshot.liquidityState)
+                    "absorptionState" -> lookupCategorical("absorptionState", snapshot.absorptionState)
 
                     else -> 0f
                 }

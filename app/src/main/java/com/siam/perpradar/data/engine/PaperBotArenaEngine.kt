@@ -419,7 +419,7 @@ object PaperBotArenaEngine {
         val confBoost = if (is1m) 5 else 0
         val minEffort = if (is1m) 0.50 else 0.00
 
-        return when (botId) {
+        val rawDirection = when (botId) {
             "ALPHA_MOMENTUM" -> {
                 when {
                     (card8.consensusState == "STRONG BULLISH CONTINUATION" ||
@@ -503,6 +503,22 @@ object PaperBotArenaEngine {
             }
             else -> null
         }
+
+        if (rawDirection == "LONG") {
+            // 1. Block "BUYING INTO DISTRIBUTION" Longs across all bots
+            if (card8.invVsFlowLabel.contains("DISTRIBUTION", ignoreCase = true)) {
+                return null
+            }
+            // 2. Require Effort Confirmation on "ACCUMULATION BREAKOUT" Longs
+            if (card8.marketState.headline.equals("ACCUMULATION BREAKOUT", ignoreCase = true)) {
+                val requiredEffort = if (is1m) 0.50 else 0.45
+                if (card7.debugState.effortRatio < requiredEffort) {
+                    return null
+                }
+            }
+        }
+
+        return rawDirection
     }
 
     private fun openPositionInternal(
@@ -612,6 +628,8 @@ object PaperBotArenaEngine {
         val mlScore = com.siam.perpradar.ml.OnnxMetaFilter.score(
             botId = profile.botId,
             direction = direction,
+            timeframe = timeframe,
+            entryPrice = entryPrice,
             leverage = profile.leverage,
             stopLossPctUsed = stopLossPct,
             takeProfitPctUsed = takeProfitPct,
