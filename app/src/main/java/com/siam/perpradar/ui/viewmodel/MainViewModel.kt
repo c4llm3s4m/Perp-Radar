@@ -1,11 +1,14 @@
 package com.siam.perpradar.ui.viewmodel
 
 import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
+import java.text.SimpleDateFormat
+import java.util.*
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.siam.perpradar.data.engine.*
@@ -304,9 +307,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
                                     // Bot Arena closed candle signal evaluation
                                     val c3 = SmpeEngine.computeState(session)
+                                    val c5 = computeCard5State(session)
                                     val c6 = OiFlowRegimeEngine.computeState(session, event.interval)
                                     val c7 = OrderFlowWyckoffEngine.computeState(session, event.interval)
                                     val c8 = FlowConsensusEngine.computeState(session, c3, c6, c7)
+                                    val c9 = computeCard9State(session)
 
                                     PaperBotArenaEngine.onClosedCandle(
                                         symbol = event.symbol,
@@ -315,9 +320,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                         sessionCreatedAtMs = session.createdAtMs,
                                         recentCandles = session.klines,
                                         card3 = c3,
+                                        card5 = c5,
                                         card6 = c6,
                                         card7 = c7,
                                         card8 = c8,
+                                        card9 = c9,
                                         livePrice = session.livePrice
                                     )
                                 }
@@ -871,6 +878,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun resetBotArena() {
         PaperBotArenaEngine.resetArena()
         recalculateActiveSymbolState()
+    }
+
+    fun exportBotArenaMlCsv(context: Context) {
+        val csvText = PaperBotArenaEngine.exportBotArenaDetailedCsv()
+        val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val fileName = "perp_radar_bot_arena_ml_$timestamp.csv"
+        TelemetryExporter.shareFile(context, csvText, fileName, "text/csv")
     }
 
     fun exportAiReport(): String {

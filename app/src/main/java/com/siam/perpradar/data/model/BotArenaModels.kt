@@ -58,6 +58,43 @@ data class BotProfileConfig(
 }
 
 @Serializable
+data class EntryTelemetrySnapshot(
+    val smpeRegime: String = "",
+    val smpeDominanceRatio: Double = 1.0,
+    val smpeLongDeltaPct: Double = 0.0,
+    val smpeShortDeltaPct: Double = 0.0,
+    val smpeInvMomentumPct: Double = 0.0,
+    val prevConsensusState: String = "",
+    val consensusState: String = "",
+    val marketHeadline: String = "",
+    val confidencePct: Int = 0,
+    val smpeScore: Int = 0,
+    val oiScore: Int = 0,
+    val orderFlowScore: Int = 0,
+    val momentumScore: Int = 0,
+    val persistenceScore: Int = 0,
+    val mechanicsBias: String = "",
+    val tradeConviction: String = "",
+    val intentState: String = "",
+    val invVsFlow: String = "",
+    val oiRegime: String = "",
+    val oiDeltaPct: Double = 0.0,
+    val oiPctile50: Double = 0.0,
+    val leverageScore: Int = 0,
+    val flowRegime: String = "",
+    val effortRatio: Double = 0.0,
+    val flowEfficiency: Double = 0.0,
+    val dirEfficiency: Double = 0.0,
+    val netDeltaPct: Double = 0.0,
+    val fundingRate: Double = 0.0,
+    val markIndexBasisPct: Double = 0.0,
+    val cvdTrend: String = "",
+    val mlWinProb: Float = -1f,
+    val adxValue: Double = 0.0,
+    val adxVwap: Double = 0.0
+)
+
+@Serializable
 data class PaperPosition(
     val id: String,
     val botId: String,
@@ -80,7 +117,12 @@ data class PaperPosition(
     val realizedFundingFees: Double = 0.0,
     val liquidationPrice: Double = 0.0,
     val unrealizedPnl: Double = 0.0,
-    val unrealizedRoiPct: Double = 0.0
+    val unrealizedRoiPct: Double = 0.0,
+    val adxVwap: Double = 0.0,
+    val entrySnapshot: EntryTelemetrySnapshot = EntryTelemetrySnapshot(),
+    val maxFavorableExcursionPct: Double = 0.0,
+    val maxAdverseExcursionPct: Double = 0.0,
+    val tp1Hit: Boolean = false
 )
 
 @Serializable
@@ -100,7 +142,18 @@ data class ClosedPaperTrade(
     val feesPaid: Double,
     val exitReason: String, // STOP_LOSS, TAKE_PROFIT, TRAILING_STOP, SIGNAL_EMERGENCY_EXIT, MAX_HOLD_BARS, LIQUIDATION
     val openedAtMs: Long,
-    val closedAtMs: Long
+    val closedAtMs: Long,
+    val adxVwap: Double = 0.0,
+    val entrySnapshot: EntryTelemetrySnapshot = EntryTelemetrySnapshot(),
+    val maxFavorableExcursionPct: Double = 0.0,
+    val maxAdverseExcursionPct: Double = 0.0,
+    val tp1Hit: Boolean = false,
+    val holdBars: Int = 0,
+    val leverage: Double = 4.0,
+    val stopLossPctUsed: Double = 0.0,
+    val takeProfitPctUsed: Double = 0.0,
+    val trailingStopPctUsed: Double = 0.0,
+    val realizedFundingFees: Double = 0.0
 )
 
 @Serializable

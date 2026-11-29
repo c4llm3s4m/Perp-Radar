@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PerpRadarAppScreen(viewModel: MainViewModel) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
 
     var showSettingsDialog by remember { mutableStateOf(false) }
@@ -280,6 +281,7 @@ fun PerpRadarAppScreen(viewModel: MainViewModel) {
                             state = uiState.card10State,
                             onToggleArena = { viewModel.toggleBotArena() },
                             onResetArena = { viewModel.resetBotArena() },
+                            onExportMlCsv = { viewModel.exportBotArenaMlCsv(context) },
                             onMoveUp = { viewModel.reorderCard(10, true) },
                             onMoveDown = { viewModel.reorderCard(10, false) }
                         )

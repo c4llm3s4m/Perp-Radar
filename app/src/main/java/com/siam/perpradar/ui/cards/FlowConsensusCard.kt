@@ -139,8 +139,13 @@ fun FlowConsensusCard(
                         .background(FormatUtils.parseColor(state.consensusColorHex).copy(alpha = 0.2f), shape = RoundedCornerShape(4.dp))
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
+                    val consensusDisplayText = if (state.consensusState == "NEUTRAL" && state.confidencePct >= 65) {
+                        "NEUTRAL (${state.mechanicsBias} LEAN)"
+                    } else {
+                        state.consensusState
+                    }
                     Text(
-                        text = state.consensusState,
+                        text = consensusDisplayText,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = FormatUtils.parseColor(state.consensusColorHex)

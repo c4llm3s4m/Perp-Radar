@@ -1,0 +1,160 @@
+{
+  "feature_columns": [
+    "leverage",
+    "stopLossPctUsed",
+    "takeProfitPctUsed",
+    "trailingStopPctUsed",
+    "smpeDominanceRatio",
+    "smpeLongDeltaPct",
+    "smpeShortDeltaPct",
+    "smpeInvMomentum",
+    "confidencePct",
+    "smpeScore",
+    "oiScore",
+    "orderFlowScore",
+    "momentumScore",
+    "persistenceScore",
+    "oiDeltaPct",
+    "oiPctile50",
+    "leverageScore",
+    "effortRatio",
+    "flowEfficiency",
+    "dirEfficiency",
+    "netDeltaPct",
+    "fundingRatePct",
+    "markIndexBasisPct",
+    "botId",
+    "direction",
+    "smpeRegime",
+    "prevConsensusState",
+    "consensusState",
+    "marketHeadline",
+    "mechanicsBias",
+    "tradeConviction",
+    "intentState",
+    "invVsFlow",
+    "oiRegime",
+    "flowRegime",
+    "cvdTrend"
+  ],
+  "numeric_features": [
+    "leverage",
+    "stopLossPctUsed",
+    "takeProfitPctUsed",
+    "trailingStopPctUsed",
+    "smpeDominanceRatio",
+    "smpeLongDeltaPct",
+    "smpeShortDeltaPct",
+    "smpeInvMomentum",
+    "confidencePct",
+    "smpeScore",
+    "oiScore",
+    "orderFlowScore",
+    "momentumScore",
+    "persistenceScore",
+    "oiDeltaPct",
+    "oiPctile50",
+    "leverageScore",
+    "effortRatio",
+    "flowEfficiency",
+    "dirEfficiency",
+    "netDeltaPct",
+    "fundingRatePct",
+    "markIndexBasisPct"
+  ],
+  "categorical_vocab": {
+    "botId": {
+      "ALPHA_MOMENTUM": 1,
+      "CONSENSUS_TRANSITION": 2,
+      "SMPE_BOT": 3,
+      "SMPE_CONSENSUS": 4
+    },
+    "direction": {
+      "LONG": 1,
+      "SHORT": 2
+    },
+    "smpeRegime": {
+      "ABANDONMENT": 1,
+      "ACCUMULATION": 2,
+      "DISTRIBUTION": 3,
+      "NEUTRAL": 4,
+      "SPONSORED_RALLY": 5
+    },
+    "prevConsensusState": {
+      "CAPITULATION REVERSAL": 1,
+      "LONG TRAP": 2,
+      "NEUTRAL": 3,
+      "NONE": 4,
+      "SHORT TRAP": 5,
+      "STRONG BEARISH CONTINUATION": 6,
+      "STRONG BULLISH CONTINUATION": 7
+    },
+    "consensusState": {
+      "BEARISH DISTRIBUTION WALL": 1,
+      "LONG TRAP": 2,
+      "NEUTRAL": 3,
+      "SHORT TRAP": 4,
+      "SMART MONEY DOMINANCE": 5,
+      "STRONG BEARISH CONTINUATION": 6,
+      "STRONG BULLISH CONTINUATION": 7
+    },
+    "marketHeadline": {
+      "ACCUMULATION BREAKOUT": 1,
+      "CROWDED BEARISH TREND": 2,
+      "CROWDED BULLISH TREND": 3,
+      "DISTRIBUTIVE BREAKOUT": 4,
+      "HIGH-CONVICTION BEARISH EXPANSION": 5,
+      "HIGH-CONVICTION BULLISH EXPANSION": 6,
+      "INSTITUTIONAL ACCUMULATION RANGE": 7,
+      "LOW-CONVICTION AUCTION": 8
+    },
+    "mechanicsBias": {
+      "BEARISH": 1,
+      "BULLISH": 2
+    },
+    "tradeConviction": {
+      "HIGH": 1,
+      "LOW": 2,
+      "MEDIUM": 3
+    },
+    "intentState": {
+      "BEAR TRAP FORMING": 1,
+      "BULL TRAP FORMING": 2,
+      "INITIATIVE BUYING": 3,
+      "INITIATIVE BUYING (UNCONFIRMED)": 4,
+      "INITIATIVE SHORTING": 5,
+      "INITIATIVE SHORTING (UNCONFIRMED)": 6,
+      "NEUTRAL AUCTION": 7
+    },
+    "invVsFlow": {
+      "ALIGNED / BALANCED": 1,
+      "BUYING INTO DISTRIBUTION": 2,
+      "CONFIRMED DISTRIBUTION": 3,
+      "CONFIRMED EXPANSION": 4,
+      "PROFIT TAKING INSIDE BULLISH CAMPAIGN": 5
+    },
+    "oiRegime": {
+      "LONG EXIT": 1,
+      "NEUTRAL": 2,
+      "NEW LONGS": 3,
+      "NEW SHORTS": 4,
+      "SHORT EXIT": 5
+    },
+    "flowRegime": {
+      "ASK ABSORPTION": 1,
+      "BALANCED FLOW": 2,
+      "BID ABSORPTION": 3,
+      "EXPANSIVE BUYING": 4,
+      "EXPANSIVE SELLING": 5,
+      "LONG TRAP": 6,
+      "SHORT TRAP": 7,
+      "THIN-ASK DRIFT": 8,
+      "THIN-BID DROP": 9
+    },
+    "cvdTrend": {
+      "DOWNTREND": 1,
+      "UPTREND": 2
+    }
+  },
+  "recommended_threshold": 0.55
+}

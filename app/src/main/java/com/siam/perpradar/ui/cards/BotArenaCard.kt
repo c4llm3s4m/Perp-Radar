@@ -26,6 +26,7 @@ fun BotArenaCard(
     state: Card10BotArenaState,
     onToggleArena: () -> Unit,
     onResetArena: () -> Unit,
+    onExportMlCsv: () -> Unit = {},
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit
 ) {
@@ -76,7 +77,7 @@ fun BotArenaCard(
                         containerColor = if (state.isArenaRunning) GreenPositive.copy(alpha = 0.2f) else GoldNeutral.copy(alpha = 0.2f),
                         contentColor = if (state.isArenaRunning) GreenPositive else GoldNeutral
                     ),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                     modifier = Modifier.height(26.dp)
                 ) {
                     Text(
@@ -86,7 +87,7 @@ fun BotArenaCard(
                     )
                 }
 
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(4.dp))
 
                 Button(
                     onClick = onResetArena,
@@ -94,10 +95,24 @@ fun BotArenaCard(
                         containerColor = Color.White.copy(alpha = 0.1f),
                         contentColor = Color.White
                     ),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                     modifier = Modifier.height(26.dp)
                 ) {
                     Text("🔄 RESET", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+
+                Spacer(modifier = Modifier.width(4.dp))
+
+                Button(
+                    onClick = onExportMlCsv,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AccentBlue.copy(alpha = 0.2f),
+                        contentColor = AccentBlue
+                    ),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                    modifier = Modifier.height(26.dp)
+                ) {
+                    Text("📊 EXPORT ML CSV", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -250,6 +265,23 @@ private fun PositionRow(pos: PaperPosition) {
             Text(pos.symbol, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Spacer(modifier = Modifier.width(4.dp))
             Text("${pos.leverage.toInt()}x", fontSize = 9.sp, color = GrayText)
+
+            if (pos.entrySnapshot.mlWinProb >= 0f) {
+                Spacer(modifier = Modifier.width(4.dp))
+                val probPct = (pos.entrySnapshot.mlWinProb * 100f).toInt()
+                val mlColor = when {
+                    pos.entrySnapshot.mlWinProb >= 0.55f -> GreenPositive
+                    pos.entrySnapshot.mlWinProb >= 0.40f -> GoldNeutral
+                    else -> GrayText
+                }
+                Box(
+                    modifier = Modifier
+                        .background(mlColor.copy(alpha = 0.15f), shape = RoundedCornerShape(3.dp))
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                ) {
+                    Text("ML $probPct%", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = mlColor)
+                }
+            }
         }
 
         Column(horizontalAlignment = Alignment.End) {
