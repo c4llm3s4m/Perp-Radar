@@ -217,6 +217,7 @@ object PaperBotArenaEngine {
         candleStartTime: Long,
         sessionCreatedAtMs: Long,
         recentCandles: List<KlineCandle>,
+        card1: Card1MultiTierState,
         card3: Card3SmpeState,
         card5: Card5FundingState,
         card6: Card6OiFlowRegimeState,
@@ -236,9 +237,22 @@ object PaperBotArenaEngine {
         val prevHeadline = prevParts.getOrNull(1)
         val prevIntent = prevParts.getOrNull(2)
 
-        val adxResult = calculateAdxAnchoredVwap(recentCandles)
+        val closedCandlesOnly = if (recentCandles.size > 1) recentCandles.dropLast(1) else recentCandles
+
+        val adxResult = calculateAdxAnchoredVwap(closedCandlesOnly)
         val adxValue = adxResult.adx
         val adxVwap = adxResult.avwap
+
+        val structEnvelope = com.siam.perpradar.data.structure.MarketStructureAnalyzer.analyze(
+            recentCandles = closedCandlesOnly,
+            card1 = card1,
+            card3 = card3,
+            card5 = card5,
+            card6 = card6,
+            card7 = card7,
+            card8 = card8,
+            card9 = card9
+        )
 
         synchronized(this) {
             var needSave = false
@@ -354,7 +368,7 @@ object PaperBotArenaEngine {
                         card7 = card7,
                         card8 = card8
                     )
-                    if (entryDirection != null) {
+                    if (entryDirection != null && structEnvelope.evaluateEntryFilter(entryDirection)) {
                         openPositionInternal(
                             wallet = wallets[botId] ?: currentW3,
                             profile = profile,
@@ -372,7 +386,8 @@ object PaperBotArenaEngine {
                             card9 = card9,
                             prevConsensus = prevConsensus,
                             adxValue = adxValue,
-                            adxVwap = adxVwap
+                            adxVwap = adxVwap,
+                            structEnvelope = structEnvelope
                         )
                         needSave = true
                     }
@@ -507,7 +522,8 @@ object PaperBotArenaEngine {
         card9: Card9CvdState,
         prevConsensus: String?,
         adxValue: Double = 0.0,
-        adxVwap: Double = 0.0
+        adxVwap: Double = 0.0,
+        structEnvelope: com.siam.perpradar.data.structure.StructuralContextEnvelope = com.siam.perpradar.data.structure.StructuralContextEnvelope()
     ) {
         val slippageFactor = 1.0 + (if (direction == "LONG") profile.slippageBps else -profile.slippageBps)
         val entryPrice = livePrice * slippageFactor
@@ -534,11 +550,11 @@ object PaperBotArenaEngine {
         val trailingActivationPct = stopLossPct
         val trailingStopPct = (0.75 * medianRangePct).coerceIn(0.0040, 0.0150)
 
-        // Risk-normalized position sizing
+        // Risk-normalized position sizing with Market Structure sizeMultiplier
         val roundTripFeeRate = profile.takerFeeRate * 2.0
         val targetRiskUsd = wallet.equity * profile.riskPerTradePct
         val rawNotional = targetRiskUsd / (stopLossPct + roundTripFeeRate)
-        val margin = (rawNotional / profile.leverage).coerceAtMost(wallet.equity * profile.maxMarginAllocationPct)
+        val margin = (rawNotional / profile.leverage * structEnvelope.sizeMultiplier).coerceAtMost(wallet.equity * profile.maxMarginAllocationPct)
 
         val notionalValue = margin * profile.leverage
         val positionSize = notionalValue / entryPrice
@@ -580,7 +596,17 @@ object PaperBotArenaEngine {
             markIndexBasisPct = card5.markIndexBasisPct,
             cvdTrend = if (card9.isTrendingUp) "UPTREND" else "DOWNTREND",
             adxValue = adxValue,
-            adxVwap = adxVwap
+            adxVwap = adxVwap,
+            campaignState = structEnvelope.campaign.state.name,
+            campaignScore = structEnvelope.campaign.campaignScore,
+            campaignConfidence = structEnvelope.campaign.campaignConfidence,
+            crowdingState = structEnvelope.crowding.state.name,
+            crowdingScore = structEnvelope.crowding.crowdingScore,
+            liquidityState = structEnvelope.liquidity.state.name,
+            trapIntensity = structEnvelope.liquidity.trapIntensity,
+            absorptionState = structEnvelope.absorption.state.name,
+            absorptionIntensity = structEnvelope.absorption.absorptionIntensity,
+            structuralScore = structEnvelope.structuralScore
         )
 
         val mlScore = com.siam.perpradar.ml.OnnxMetaFilter.score(
@@ -795,7 +821,7 @@ object PaperBotArenaEngine {
             }
 
             sb.appendLine("--- PAPER_BOT_DETAILED_EXECUTION_AND_ML_JOURNAL ---")
-            sb.appendLine("tradeId,botId,symbol,timeframe,direction,openedAtUtc,closedAtUtc,entryPrice,exitPrice,positionSize,margin,leverage,grossPnl,netPnl,roiPct,feesPaid,realizedFunding,exitReason,holdBars,mfePct,maePct,stopLossPctUsed,takeProfitPctUsed,trailingStopPctUsed,smpeRegime,smpeDominanceRatio,smpeLongDeltaPct,smpeShortDeltaPct,smpeInvMomentum,prevConsensusState,consensusState,marketHeadline,confidencePct,smpeScore,oiScore,orderFlowScore,momentumScore,persistenceScore,mechanicsBias,tradeConviction,intentState,invVsFlow,oiRegime,oiDeltaPct,oiPctile50,leverageScore,flowRegime,effortRatio,flowEfficiency,dirEfficiency,netDeltaPct,fundingRatePct,markIndexBasisPct,cvdTrend,mlWinProb,adxValue,adxVwap,isWin")
+            sb.appendLine("tradeId,botId,symbol,timeframe,direction,openedAtUtc,closedAtUtc,entryPrice,exitPrice,positionSize,margin,leverage,grossPnl,netPnl,roiPct,feesPaid,realizedFunding,exitReason,holdBars,mfePct,maePct,stopLossPctUsed,takeProfitPctUsed,trailingStopPctUsed,smpeRegime,smpeDominanceRatio,smpeLongDeltaPct,smpeShortDeltaPct,smpeInvMomentum,prevConsensusState,consensusState,marketHeadline,confidencePct,smpeScore,oiScore,orderFlowScore,momentumScore,persistenceScore,mechanicsBias,tradeConviction,intentState,invVsFlow,oiRegime,oiDeltaPct,oiPctile50,leverageScore,flowRegime,effortRatio,flowEfficiency,dirEfficiency,netDeltaPct,fundingRatePct,markIndexBasisPct,cvdTrend,mlWinProb,adxValue,adxVwap,campaignState,campaignScore,campaignConfidence,crowdingState,crowdingScore,liquidityState,trapIntensity,absorptionState,absorptionIntensity,structuralScore,isWin")
 
             wallets.values.flatMap { it.closedTrades }.sortedByDescending { it.closedAtMs }.forEach { trd ->
                 val openUtc = dateFormat.format(Date(trd.openedAtMs))
@@ -841,6 +867,16 @@ object PaperBotArenaEngine {
                     if (s.mlWinProb >= 0f) String.format(Locale.US, "%.4f", s.mlWinProb) else "N/A",
                     String.format(Locale.US, "%.1f", s.adxValue),
                     String.format(Locale.US, "%.5f", s.adxVwap),
+                    s.campaignState,
+                    s.campaignScore,
+                    s.campaignConfidence,
+                    s.crowdingState,
+                    s.crowdingScore,
+                    s.liquidityState,
+                    String.format(Locale.US, "%.2f", s.trapIntensity),
+                    s.absorptionState,
+                    String.format(Locale.US, "%.2f", s.absorptionIntensity),
+                    s.structuralScore,
                     isWin
                 )
                 sb.appendLine(row.joinToString(","))

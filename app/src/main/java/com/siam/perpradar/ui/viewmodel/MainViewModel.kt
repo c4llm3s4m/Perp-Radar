@@ -306,6 +306,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                     }
 
                                     // Bot Arena closed candle signal evaluation
+                                    val c1 = computeCard1State(session)
                                     val c3 = SmpeEngine.computeState(session)
                                     val c5 = computeCard5State(session)
                                     val c6 = OiFlowRegimeEngine.computeState(session, event.interval)
@@ -319,6 +320,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                         candleStartTime = kData.startTime,
                                         sessionCreatedAtMs = session.createdAtMs,
                                         recentCandles = session.klines,
+                                        card1 = c1,
                                         card3 = c3,
                                         card5 = c5,
                                         card6 = c6,

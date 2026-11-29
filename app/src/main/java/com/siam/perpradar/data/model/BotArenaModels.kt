@@ -91,7 +91,17 @@ data class EntryTelemetrySnapshot(
     val cvdTrend: String = "",
     val mlWinProb: Float = -1f,
     val adxValue: Double = 0.0,
-    val adxVwap: Double = 0.0
+    val adxVwap: Double = 0.0,
+    val campaignState: String = "",
+    val campaignScore: Int = 0,
+    val campaignConfidence: Int = 50,
+    val crowdingState: String = "",
+    val crowdingScore: Int = 0,
+    val liquidityState: String = "",
+    val trapIntensity: Double = 0.0,
+    val absorptionState: String = "",
+    val absorptionIntensity: Double = 0.0,
+    val structuralScore: Int = 0
 )
 
 @Serializable
